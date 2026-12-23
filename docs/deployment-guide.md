@@ -6,7 +6,7 @@
 |-----------|---------|--------|
 | Hosting | Vercel (Hobby Plan) | 1 project |
 | Production | film-simulation.site | `main` branch |
-| Preview | preview.film-simulation.site | other branches |
+| Preview | preview.film-simulation.site | `develop` branch |
 | DB (prod) | Supabase `project-prod` | 상시 운영 |
 | DB (dev) | Supabase `project-dev` | 개발/테스트용 |
 | Storage | Cloudflare R2 (`cdn.film-simulation.site`) | 레시피 사진, 아바타. **dev와 prod가 같은 버킷을 사용** |
@@ -19,8 +19,10 @@ main          ← 프로덕션 (Vercel 자동 배포)
   ↑ PR merge
 develop       ← 통합 브랜치 (Vercel preview 자동 배포)
   ↑ PR merge
-feature/*     ← 기능 개발 브랜치 (Vercel preview 자동 배포)
+feature/*     ← 기능 개발 브랜치 (CI만 확인, 아래 참고)
 ```
+
+> feature 브랜치의 Vercel preview는 현재 `supabaseUrl is required` 오류로 실패합니다. Supabase 변수가 그 브랜치의 Preview 환경에 없기 때문입니다. feature 브랜치도 배포하려면 Vercel의 Environment Variables에서 해당 변수의 Preview 범위를 모든 브랜치로 넓히세요.
 
 ---
 
@@ -110,7 +112,6 @@ supabase db push
 # 완료 후 다시 dev로 전환 (선택)
 supabase unlink
 supabase link --project-ref <DEV_PROJECT_REF> -p <DEV_DB_PASSWORD>
-
 ```
 
 `--dry-run` 목록에 예상한 파일만 있는지 확인하고, 다른 파일이 섞여 있으면 적용하지 마세요.
@@ -127,7 +128,6 @@ SUPABASE_DB_PASSWORD="<DB_PASSWORD>" supabase db push
 - dev와 prod의 비밀번호는 서로 다릅니다. 지금 연결된 프로젝트의 비밀번호인지 먼저 확인하세요.
 - 비밀번호를 잊었다면 Supabase Dashboard의 Database 설정에서 재설정합니다. 앱은 API 키로 접속하므로 서비스에는 영향이 없습니다.
 - 실제 비밀번호를 이 문서나 저장소에 적지 마세요. 이 저장소는 공개 상태입니다.
-
 
 ### Step 3: 코드 배포
 
