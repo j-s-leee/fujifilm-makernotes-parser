@@ -17,8 +17,8 @@ export function TrendingGrid({ recipes }: TrendingGridProps) {
 
   return (
     <div className="flex flex-col gap-4 sm:block sm:columns-2 sm:gap-4 lg:columns-3 [&>*]:sm:mb-4 [&>*]:sm:break-inside-avoid">
-      {recipes.map((recipe) => (
-        <GalleryCard key={recipe.id} recipe={recipe} />
+      {recipes.map((recipe, i) => (
+        <GalleryCard key={recipe.id} recipe={recipe} priority={i < 2} />
       ))}
     </div>
   );

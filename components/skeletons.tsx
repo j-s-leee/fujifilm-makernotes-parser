@@ -21,10 +21,30 @@ export function GalleryCardSkeleton() {
   );
 }
 
+/* ─── Collections ─── */
+export function CollectionGridSkeleton({ count = 4 }: { count?: number }) {
+  return (
+    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+      {Array.from({ length: count }).map((_, i) => (
+        <div
+          key={i}
+          className="overflow-hidden rounded-xl border border-border bg-card"
+        >
+          <Skeleton className="aspect-[4/3] w-full rounded-none" />
+          <div className="flex flex-col gap-2 p-3">
+            <Skeleton className="h-4 w-2/3" />
+            <Skeleton className="h-3 w-1/3" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /* ─── GalleryGrid ─── */
 export function GalleryGridSkeleton({ count = 12 }: { count?: number }) {
   return (
-    <div className="flex flex-col gap-4 sm:block sm:columns-2 sm:gap-4 lg:columns-3 [&>*]:sm:mb-4 [&>*]:sm:break-inside-avoid">
+    <div className="flex flex-col gap-4 sm:grid sm:grid-cols-3">
       {Array.from({ length: count }).map((_, i) => (
         <GalleryCardSkeleton key={i} />
       ))}

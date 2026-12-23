@@ -34,11 +34,10 @@ import { useUser } from "@/hooks/use-user";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { loadSupabase } from "@/lib/supabase/lazy";
 
-const UploadRecipeModal = dynamic(
-  () =>
-    import("@/components/upload-recipe-modal").then((m) => m.UploadRecipeModal),
-  { ssr: false },
-);
+const loadUploadModal = () =>
+  import("@/components/upload-recipe-modal").then((m) => m.UploadRecipeModal);
+const UploadRecipeModal = dynamic(loadUploadModal, { ssr: false });
+const preloadUploadModal = () => void loadUploadModal().catch(() => {});
 
 interface NavItem {
   href: string;
@@ -122,6 +121,8 @@ export function Header() {
                 label={t("scan")}
                 icon={<ScanLine className="h-4 w-4" />}
                 variant="ghost"
+                onPointerEnter={preloadUploadModal}
+                onFocus={preloadUploadModal}
                 onClick={() => setUploadModalOpen(true)}
               />
             </span>
@@ -131,6 +132,8 @@ export function Header() {
                 icon={<ScanLine className="h-4 w-4" />}
                 variant="ghost"
                 size="sm"
+                onPointerEnter={preloadUploadModal}
+                onFocus={preloadUploadModal}
                 onClick={() => setUploadModalOpen(true)}
               />
             </span>
@@ -187,7 +190,13 @@ export function Header() {
                 variant="ghost"
                 aria-expanded={mobileMenuOpen}
                 aria-controls="mobile-nav"
-                onClick={() => setMobileMenuOpen((open) => !open)}
+                onClick={() => {
+                  if (!mobileMenuOpen) {
+                    // These pages are static, so fetching them early is cheap
+                    NAV_ITEMS.forEach(({ href }) => router.prefetch(href));
+                  }
+                  setMobileMenuOpen(!mobileMenuOpen);
+                }}
               />
             </span>
           </div>
@@ -195,7 +204,7 @@ export function Header() {
         {mobileMenuOpen && (
           <nav
             id="mobile-nav"
-            className="container flex flex-col gap-1 border-t border-border py-3 lg:hidden"
+            className="container flex flex-col gap-1 border-t border-border py-3 duration-200 animate-in fade-in slide-in-from-top-2 motion-reduce:animate-none lg:hidden"
             onClick={() => setMobileMenuOpen(false)}
           >
             {NAV_ITEMS.map((item) => renderNavItem(item, true))}

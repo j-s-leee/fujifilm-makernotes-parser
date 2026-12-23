@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { useUser } from "@/hooks/use-user";
+import { popIcon } from "@/lib/pop-icon";
 import { loadSupabase } from "@/lib/supabase/lazy";
 import { toast } from "sonner";
 import dynamic from "next/dynamic";
@@ -112,7 +113,7 @@ export function UserInteractionsProvider({
     if (typeof window !== "undefined" && "requestIdleCallback" in window) {
       const id = requestIdleCallback(() => {
         if (!cancelled) fetchInteractions();
-      });
+      }, { timeout: 500 }); // ad scripts can keep the page busy for seconds
       return () => {
         cancelled = true;
         cancelIdleCallback(id);
@@ -141,6 +142,7 @@ export function UserInteractionsProvider({
       const key = `bookmark:${recipeId}`;
       if (inflightRef.current.has(key)) return false;
       inflightRef.current.add(key);
+      popIcon(e);
 
       const isBookmarked = bookmarksRef.current.has(recipeId);
 
@@ -201,6 +203,7 @@ export function UserInteractionsProvider({
       const key = `like:${recipeId}`;
       if (inflightRef.current.has(key)) return;
       inflightRef.current.add(key);
+      popIcon(e);
 
       toggledLikesRef.current.add(recipeId);
       const isLiked = likesRef.current.has(recipeId);

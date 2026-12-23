@@ -6,10 +6,11 @@
 |-----------|---------|--------|
 | Hosting | Vercel (Hobby Plan) | 1 project |
 | Production | film-simulation.site | `main` branch |
-| Preview | preview.film-simulation.site | other branches |
+| Preview | preview.film-simulation.site | `develop` branch |
 | DB (prod) | Supabase `project-prod` | 상시 운영 |
 | DB (dev) | Supabase `project-dev` | 개발/테스트용 |
-| Storage | Cloudflare R2 | 이미지 썸네일, 아바타 |
+| Storage | Cloudflare R2 (`cdn.film-simulation.site`) | 레시피 사진, 아바타. **dev와 prod가 같은 버킷을 사용** |
+| DNS | Cloudflare | `cdn`은 R2 연결에 프록시가 필요 |
 
 ## Git Branch Strategy
 
@@ -18,8 +19,10 @@ main          ← 프로덕션 (Vercel 자동 배포)
   ↑ PR merge
 develop       ← 통합 브랜치 (Vercel preview 자동 배포)
   ↑ PR merge
-feature/*     ← 기능 개발 브랜치 (Vercel preview 자동 배포)
+feature/*     ← 기능 개발 브랜치 (CI만 확인, 아래 참고)
 ```
+
+> feature 브랜치의 Vercel preview는 현재 `supabaseUrl is required` 오류로 실패합니다. Supabase 변수가 그 브랜치의 Preview 환경에 없기 때문입니다. feature 브랜치도 배포하려면 Vercel의 Environment Variables에서 해당 변수의 Preview 범위를 모든 브랜치로 넓히세요.
 
 ---
 
@@ -111,9 +114,30 @@ supabase unlink
 supabase link --project-ref <DEV_PROJECT_REF> -p <DEV_DB_PASSWORD>
 ```
 
+`--dry-run` 목록에 예상한 파일만 있는지 확인하고, 다른 파일이 섞여 있으면 적용하지 마세요.
+
+#### `password authentication failed` 오류가 날 때
+
+`supabase db push`가 `FATAL: password authentication failed for user "postgres" (SQLSTATE 28P01)`로 끝나면 연결된 프로젝트의 DB 비밀번호가 맞지 않는 것입니다. 비밀번호를 환경 변수로 직접 전달합니다.
+
+```bash
+SUPABASE_DB_PASSWORD="<DB_PASSWORD>" supabase db push --dry-run
+SUPABASE_DB_PASSWORD="<DB_PASSWORD>" supabase db push
+```
+
+- dev와 prod의 비밀번호는 서로 다릅니다. 지금 연결된 프로젝트의 비밀번호인지 먼저 확인하세요.
+- 비밀번호를 잊었다면 Supabase Dashboard의 Database 설정에서 재설정합니다. 앱은 API 키로 접속하므로 서비스에는 영향이 없습니다.
+- 실제 비밀번호를 이 문서나 저장소에 적지 마세요. 이 저장소는 공개 상태입니다.
+
 ### Step 3: 코드 배포
 
 prod DB 마이그레이션 확인 후 main 브랜치에 PR을 머지합니다. Vercel이 자동으로 빌드 및 배포합니다.
+
+배포 후 확인:
+
+- 홈, `/recipes`, 레시피 상세가 열리는지
+- 로그인, 사진 업로드 후 `/recipes`에 바로 보이는지, 프로필 수정이 `/u/{username}`에 반영되는지
+- 크론을 바꿨다면 다음 실행 후 Vercel의 Cron 로그
 
 ### 빠른 참조: dev ↔ prod 전환
 
@@ -143,19 +167,41 @@ next build
 
 ### Environment Variables
 
-**Production + Preview 공통:**
+Preview에는 dev, Production에는 prod Supabase 프로젝트의 값을 넣습니다. 값을 바꾸면 **재배포해야** 적용됩니다.
+
+**브라우저에 공개되는 값:**
 
 | 변수 | 용도 |
 |------|------|
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase API URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon key |
-| `NEXT_PUBLIC_R2_PUBLIC_URL` | R2 public URL |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY` | Supabase publishable key |
+| `NEXT_PUBLIC_R2_PUBLIC_URL` | R2 공개 URL |
+| `NEXT_PUBLIC_GA_ID` | Google Analytics (선택) |
+| `NEXT_PUBLIC_ADSENSE_CLIENT`, `NEXT_PUBLIC_ADSENSE_FEED_SLOT` | AdSense (선택) |
 
-**Production only:**
+**서버 전용:** 비밀 값은 Vercel에서 **Secret** 유형으로 저장합니다.
 
-| 변수 | 용도 |
-|------|------|
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase service role (서버 전용) |
+| 변수 | 용도 | 비밀 |
+|------|------|------|
+| `SUPABASE_SERVICE_ROLE_KEY` | RLS를 우회하는 서버 작업 | O |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | R2 업로드, 삭제 | O |
+| `R2_ACCOUNT_ID`, `R2_BUCKET_NAME` | R2 위치 | |
+| `OPENAI_API_KEY`, `REPLICATE_API_TOKEN` | AI 추천 검색 | O |
+| `UPSTASH_REDIS_REST_TOKEN` | 요청 횟수 제한 | O |
+| `UPSTASH_REDIS_REST_URL` | 요청 횟수 제한 | |
+| `CRON_SECRET` | 크론 인증. **Production에만** 등록 | O |
+
+### Cron
+
+`vercel.json`에 정의된 `/api/cron/purge-deleted`가 매일 03:00 UTC(한국 시간 12:00)에 실행됩니다.
+
+- 삭제된 지 30일이 지난 레시피와 R2 이미지를 **영구 삭제**하며, 한 번에 최대 200개를 처리합니다.
+- `CRON_SECRET`이 없으면 항상 401로 거부됩니다.
+- dev와 prod가 R2 버킷을 같이 쓰므로 로컬과 Preview에는 `CRON_SECRET`을 넣지 마세요. dev DB에 prod 데이터를 복사했다면 운영 이미지가 지워질 수 있습니다.
+
+### 캐시
+
+공개 페이지는 정적으로 캐시되고, 내용이 바뀌면 `lib/revalidate.ts`의 함수가 관련 페이지를 갱신합니다. SQL로 DB를 직접 수정하면 갱신되지 않으므로, 바로 반영하려면 재배포합니다.
 
 ---
 
@@ -215,20 +261,29 @@ CREATE OR REPLACE FUNCTION match_recipes_by_image(...) ...;
 
 ## 롤백
 
-- **코드 롤백**: Vercel Dashboard → Deployments → 이전 배포 → Redeploy
+- **코드 롤백**: Vercel Dashboard → 프로젝트 → Instant Rollback. Hobby 플랜은 바로 이전 프로덕션 배포로만 되돌릴 수 있습니다.
+  - 롤백하면 `main`에 푸시해도 프로덕션 도메인에 자동 반영되지 않습니다. 수정본을 배포한 뒤 해당 배포를 **Promote to Production** 하면 자동 반영이 다시 켜집니다.
+  - 더 이전으로 돌아가려면 `git revert` 후 `main`에 머지합니다.
 - **DB 롤백**: Supabase Dashboard SQL Editor에서 수동 역방향 SQL 실행
 
 ---
 
-## 향후: GitHub Actions 전환
+## GitHub Actions
 
-정식 오픈 후 아래 시점에 GitHub Actions 기반 배포로 전환:
-- 팀원 추가
-- 배포 전 CI 검증(타입 체크, 린트) 자동화 필요
-- 배포 파이프라인에 대한 더 세밀한 제어 필요
+| 워크플로 | 실행 시점 | 내용 |
+|----------|-----------|------|
+| `ci.yml` | `develop`, `main`으로의 PR | 타입 체크 + 린트. Vercel 배포를 막지는 않음 |
+| `deploy-prod.yml` | `main` PR 머지 | **현재 사용하지 않음.** GitHub Secrets가 없어 실패로 표시됨 |
 
-전환 시 변경사항:
-1. `.github/workflows/ci.yml` — PR 타입 체크 + 린트
-2. `.github/workflows/deploy-prod.yml` — 마이그레이션 → `vercel deploy --prod`
-3. Vercel Ignored Build Step으로 main 자동 배포 비활성화
-4. GitHub Secrets 등록
+`deploy-prod.yml`은 prod DB 마이그레이션까지 실행합니다. 전환하기 전에는 비활성화해 둡니다.
+
+```bash
+gh workflow disable "Deploy Production"
+```
+
+### 배포를 GitHub Actions로 전환할 때
+
+1. Vercel Ignored Build Step으로 `main` 자동 배포 비활성화
+2. `deploy-prod.yml` 상단에 적힌 GitHub Secrets 등록
+3. `deploy-prod.yml`의 Node 버전을 `ci.yml`과 맞추기
+4. `gh workflow enable "Deploy Production"`
