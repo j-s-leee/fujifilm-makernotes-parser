@@ -29,7 +29,8 @@ type FujifilmMode =
   | "classic-neg"
   | "eterna-bleach-bypass"
   | "nostalgic-neg"
-  | "reala";
+  | "reala"
+  | "forte-chrome";
 
 export type FujifilmSimulation =
   | FujifilmSimulationFromSaturation
@@ -93,6 +94,8 @@ const getFujifilmMode = (value?: number): FujifilmMode | undefined => {
       return "nostalgic-neg";
     case 0xb00:
       return "reala";
+    case 0xc00:
+      return "forte-chrome";
   }
 };
 
@@ -225,6 +228,11 @@ const FUJIFILM_SIMULATION_LABELS: Record<
     small: "REALA",
     medium: "REALA ACE",
     large: "REALA ACE",
+  },
+  "forte-chrome": {
+    small: "FORTE CHROME",
+    medium: "FORTE CHROME",
+    large: "FORTE CHROME",
   },
 };
 

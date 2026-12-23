@@ -21,7 +21,8 @@
     "addToCollection": "컬렉션에 추가",
     "moreOptions": "더보기",
     "copyRecipe": "레시피 복사",
-    "uploadRecipe": "레시피 업로드"
+    "uploadRecipe": "레시피 업로드",
+    "linkCopied": "링크가 복사되었습니다."
   },
   "metadata": {
     "siteTitle": "film-simulation.site",
@@ -41,7 +42,7 @@
     "guide": "가이드"
   },
   "footer": {
-    "copyright": "\u00a9 {year} film-simulation.site",
+    "copyright": "© {year} film-simulation.site",
     "privacy": "개인정보취급방침",
     "terms": "이용약관",
     "contact": "문의하기",
@@ -119,21 +120,18 @@
       "extractTab": "추출",
       "imageSearchTab": "이미지 검색",
       "textSearchTab": "텍스트 검색",
-
       "extractTitle": "사진에서 레시피 추출",
       "extractDescription": "후지필름 사진을 업로드하면 메타데이터에서 필름 시뮬레이션 설정을 자동으로 읽어옵니다.",
       "extractStep1": "후지필름 카메라의 JPEG 또는 RAF 파일을 업로드",
       "extractStep2": "카메라 모델, 렌즈, 모든 레시피 설정을 자동 감지",
       "extractStep3": "추출된 레시피를 확인하고 커뮤니티와 공유",
       "extractCta": "추출 기능 자세히 보기",
-
       "imageSearchTitle": "이미지로 레시피 찾기",
       "imageSearchDescription": "아무 사진이나 — 다른 카메라도 가능 — 업로드하면 AI가 비슷한 분위기의 레시피를 찾아줍니다.",
       "imageSearchStep1": "아무 사진이나 업로드 (후지필름이 아니어도, 폰 사진도 가능)",
       "imageSearchStep2": "AI가 사진의 색감, 콘트라스트, 분위기를 분석",
       "imageSearchStep3": "비슷한 분위기를 내는 레시피를 순위별로 추천",
       "imageSearchCta": "이미지 검색 시작",
-
       "textSearchTitle": "원하는 분위기를 설명하세요",
       "textSearchDescription": "\"따뜻한 일몰\"이나 \"무디한 거리\" 같이 원하는 분위기를 설명하면 맞는 레시피를 찾아줍니다.",
       "textSearchStep1": "원하는 미학을 아무 언어로 설명",
@@ -148,7 +146,11 @@
   "recipes": {
     "title": "레시피",
     "metaDescription": "후지필름 필름 시뮬레이션 레시피 둘러보기",
-    "empty": "레시피를 찾을 수 없습니다. 다른 필터를 시도하거나 첫 번째로 공유해 보세요!"
+    "empty": "다른 필터를 시도하거나 첫 번째로 공유해 보세요!",
+    "loadFailed": "레시피를 불러오지 못했습니다.",
+    "retry": "다시 시도",
+    "emptyTitle": "레시피가 없습니다",
+    "clearFilters": "필터 초기화"
   },
   "recipeDetail": {
     "deletedTitle": "이 레시피는 삭제되었습니다",
@@ -182,7 +184,8 @@
     "copied": "복사됨!",
     "highlight": "하이라이트",
     "shadow": "섀도우",
-    "wbShift": "WB 시프트"
+    "wbShift": "WB 시프트",
+    "copyFailed": "레시피를 복사하지 못했습니다."
   },
   "recipeBrowse": {
     "simulationSubtitle": "{name} 필름 시뮬레이션을 사용한 레시피",
@@ -226,7 +229,10 @@
     "sensor": "센서",
     "camera": "카메라",
     "film": "필름",
-    "all": "전체"
+    "all": "전체",
+    "search": "검색",
+    "sort": "정렬",
+    "clearAll": "모두 지우기"
   },
   "recommend": {
     "title": "레시피 추천",
@@ -277,7 +283,10 @@
     "hoursAgo": "{count}시간 전",
     "daysAgo": "{count}일 전",
     "weeksAgo": "{count}주 전",
-    "monthsAgo": "{count}개월 전"
+    "monthsAgo": "{count}개월 전",
+    "searchFailed": "검색에 실패했습니다. 다시 시도해 주세요.",
+    "removePhoto": "사진 제거",
+    "searchLabel": "원하는 느낌 설명"
   },
   "profile": {
     "title": "프로필 수정",
@@ -296,7 +305,8 @@
     "blogPlaceholder": "https://yourblog.com",
     "instagramHint": "instagram.com/{handle}",
     "youtubeHint": "youtube.com/@{handle}",
-    "invalidUrl": "올바른 URL 형식이 아닙니다 (http:// 또는 https://로 시작)"
+    "invalidUrl": "올바른 URL 형식이 아닙니다 (http:// 또는 https://로 시작)",
+    "changePhoto": "사진 변경"
   },
   "bookmarks": {
     "title": "북마크",
@@ -341,7 +351,10 @@
     "updateFailed": "컬렉션 업데이트에 실패했습니다.",
     "addedTo": "{name}에 추가됨",
     "removedFrom": "{name}에서 제거됨",
-    "toggleError": "문제가 발생했습니다. 다시 시도해 주세요."
+    "toggleError": "문제가 발생했습니다. 다시 시도해 주세요.",
+    "deleteTitle": "이 컬렉션을 삭제하시겠습니까?",
+    "deleteDescription": "컬렉션에 담긴 레시피는 삭제되지 않습니다. 이 작업은 되돌릴 수 없습니다.",
+    "publicDescription": "공개 컬렉션은 누구나 볼 수 있습니다."
   },
   "userProfile": {
     "joined": "가입일 {date}",
@@ -412,7 +425,8 @@
     "toggleTheme": "테마 변경",
     "light": "라이트",
     "dark": "다크",
-    "system": "시스템"
+    "system": "시스템",
+    "toggleMenu": "메뉴 열기/닫기"
   },
   "changelog": {
     "title": "업데이트",

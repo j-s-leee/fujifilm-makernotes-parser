@@ -3,6 +3,7 @@
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import { ScanLine } from "lucide-react";
+import { Button } from "@astryxdesign/core/Button";
 
 const UploadRecipeModal = dynamic(
   () =>
@@ -22,17 +23,17 @@ export function ScanButton({ label, hint }: ScanButtonProps) {
 
   return (
     <div className="text-center">
-      <button
+      <Button
+        label={label}
+        icon={<ScanLine className="h-4 w-4" />}
+        variant="primary"
+        size="lg"
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-      >
-        <ScanLine className="h-4 w-4" />
-        {label}
-      </button>
+      />
       {hint && (
         <p className="mt-2 text-xs text-muted-foreground">{hint}</p>
       )}
-      <UploadRecipeModal open={open} onOpenChange={setOpen} />
+      {open && <UploadRecipeModal open onOpenChange={setOpen} />}
     </div>
   );
 }

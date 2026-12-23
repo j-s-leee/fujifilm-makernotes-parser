@@ -1,38 +1,51 @@
-import { cache, Suspense } from "react";
+import { cache } from "react";
 import type { Metadata } from "next";
 import { createStaticClient } from "@/lib/supabase/server";
-import { notFound, permanentRedirect } from "next/navigation";
+import { notFound } from "next/navigation";
+import { permanentRedirect } from "@/i18n/navigation";
 import { parseRecipeId, buildRecipeSlugId } from "@/lib/slug";
 import { RecipeHero } from "@/components/recipe-hero";
 import { BackButton } from "@/components/back-button";
 import { SimilarRecipes } from "@/components/similar-recipes";
-import { SimilarRecipesSkeleton } from "@/components/skeletons";
 import { RECIPE_DETAIL_SELECT, GALLERY_SELECT } from "@/lib/queries";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { getAlternates } from "@/lib/seo";
+import { unwrap } from "@/lib/supabase/unwrap";
 import { getThumbnailUrl } from "@/lib/get-thumbnail-url";
+import { getAvatarUrl } from "@/lib/avatar";
 
 const getRecipe = cache(async (recipeId: number) => {
   const supabase = createStaticClient();
-  const { data } = await supabase
-    .from("recipes_with_stats")
-    .select(RECIPE_DETAIL_SELECT)
-    .eq("id", recipeId)
-    .single();
-  return data;
+  return unwrap(
+    await supabase
+      .from("recipes_with_stats")
+      .select(RECIPE_DETAIL_SELECT)
+      .eq("id", recipeId)
+      .maybeSingle(),
+  );
 });
 
 const getRecipePhotos = cache(async (recipeId: number) => {
   const supabase = createStaticClient();
-  const { data } = await supabase
-    .from("recipe_photos")
-    .select("storage_path, blur_data_url, width, height, position")
-    .eq("recipe_id", recipeId)
-    .order("position", { ascending: true });
+  const data = unwrap(
+    await supabase
+      .from("recipe_photos")
+      .select("storage_path, blur_data_url, width, height, position")
+      .eq("recipe_id", recipeId)
+      .order("position", { ascending: true }),
+  );
   return data ?? [];
 });
 
-export const revalidate = 86400; // 24 hours — recipe content never changes after creation
+// Recipe content never changes after creation; deletes revalidate on demand.
+// The weekly refresh only updates like/bookmark counts and "similar recipes".
+export const revalidate = 604800;
+
+// Required for ISR on a dynamic segment: each page is rendered on its first
+// visit, then served from the cache.
+export function generateStaticParams() {
+  return [];
+}
 
 interface RecipePageProps {
   params: Promise<{ id: string; locale: string }>;
@@ -98,15 +111,16 @@ async function SimilarRecipesSection({
   }
 
   const supabase = createStaticClient();
-  const { data } = await supabase
-    .from("recipes_with_stats")
-    .select(GALLERY_SELECT)
-    .eq("recipe_hash", recipeHash)
-    .neq("id", recipeId)
-    .order("created_at", { ascending: false })
-    .limit(12);
-
-  const similarRecipes = data ?? [];
+  const similarRecipes =
+    unwrap(
+      await supabase
+        .from("recipes_with_stats")
+        .select(GALLERY_SELECT)
+        .eq("recipe_hash", recipeHash)
+        .neq("id", recipeId)
+        .order("created_at", { ascending: false })
+        .limit(12),
+    ) ?? [];
 
   if (similarRecipes.length === 0) {
     return (
@@ -132,12 +146,14 @@ export default async function RecipePage({ params }: RecipePageProps) {
   if (!recipe) {
     // Check if recipe exists but is soft-deleted
     const supabase = createStaticClient();
-    const { data: deleted } = await supabase
-      .from("recipes")
-      .select("id")
-      .eq("id", recipeId)
-      .not("deleted_at", "is", null)
-      .single();
+    const deleted = unwrap(
+      await supabase
+        .from("recipes")
+        .select("id")
+        .eq("id", recipeId)
+        .not("deleted_at", "is", null)
+        .maybeSingle(),
+    );
 
     if (deleted) {
       return (
@@ -159,7 +175,7 @@ export default async function RecipePage({ params }: RecipePageProps) {
   // Canonical slug redirect — ensures SEO-friendly URL
   const canonicalSlugId = buildRecipeSlugId(recipe.slug, recipe.id);
   if (id !== canonicalSlugId) {
-    permanentRedirect(`/recipes/${canonicalSlugId}`);
+    permanentRedirect({ href: `/recipes/${canonicalSlugId}`, locale });
   }
 
   const recipePhotos = await getRecipePhotos(recipeId);
@@ -192,9 +208,7 @@ export default async function RecipePage({ params }: RecipePageProps) {
         userId: recipe.user_id as string,
         displayName: (recipe.user_display_name as string) ?? "Anonymous",
         username: recipe.user_username as string | null,
-        avatarUrl: recipe.user_avatar_path
-          ? `${r2PublicUrl}/${recipe.user_avatar_path}`
-          : null,
+        avatarUrl: getAvatarUrl(recipe.user_avatar_path as string | null),
       }
     : null;
 
@@ -253,20 +267,18 @@ export default async function RecipePage({ params }: RecipePageProps) {
         <BackButton label={tCommon("backToRecipes")} fallbackHref="/recipes" />
 
         <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
-          {/* Left column: Hero (sticky on desktop) */}
-          <div className="md:sticky md:top-24 md:self-start">
+          {/* Left column: photo, author and settings */}
+          <div>
             <RecipeHero recipe={recipe} settings={settings} sharer={sharer} photos={allPhotos} />
           </div>
 
           {/* Right column: Similar Recipes */}
           <div>
-            <Suspense fallback={<SimilarRecipesSkeleton />}>
-              <SimilarRecipesSection
-                recipeId={recipeId}
-                recipeHash={recipe.recipe_hash}
-                locale={locale}
-              />
-            </Suspense>
+            <SimilarRecipesSection
+              recipeId={recipeId}
+              recipeHash={recipe.recipe_hash}
+              locale={locale}
+            />
           </div>
         </div>
       </div>

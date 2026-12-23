@@ -2,20 +2,15 @@
 
 import { memo } from "react";
 import Image from "next/image";
-import { Link } from "@/i18n/navigation";
+import { CollectionPopover } from "@/components/collection-popover";
+import { AppLink } from "@/components/app-link";
 import { Bookmark, FolderPlus, Heart, Images } from "lucide-react";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { UserAvatar } from "@/components/user-avatar";
 import { useUserInteractions } from "@/contexts/user-interactions-context";
+import { getAvatarUrl } from "@/lib/avatar";
 import { getThumbnailUrl } from "@/lib/get-thumbnail-url";
-import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 
-const CollectionPopover = dynamic(
-  () => import("@/components/bookmark-popover").then((m) => m.CollectionPopover),
-  { ssr: false }
-);
-
-const r2Base = process.env.NEXT_PUBLIC_R2_PUBLIC_URL ?? "";
 
 export interface GalleryRecipe {
   id: number;
@@ -49,40 +44,29 @@ export const GalleryCard = memo(function GalleryCard({
     ? recipe.thumbnail_path
     : getThumbnailUrl(recipe.thumbnail_path);
 
-  const avatarUrl = recipe.user_avatar_path
-    ? recipe.user_avatar_path.startsWith("http")
-      ? recipe.user_avatar_path
-      : `${r2Base}/${recipe.user_avatar_path}`
-    : null;
-
+  const avatarUrl = getAvatarUrl(recipe.user_avatar_path);
   const profileHref = `/u/${recipe.user_username ?? recipe.user_id}`;
   const displayName = recipe.user_username
     ? `@${recipe.user_username}`
     : recipe.user_display_name;
-  const initials = displayName
-    ? displayName
-        .split(" ")
-        .map((n) => n[0])
-        .join("")
-        .toUpperCase()
-        .slice(0, 2)
-    : "?";
+  const shownName = displayName ?? t("anonymous");
+  const isLiked = likes.has(recipe.id);
+  // The count comes from a cached page, which may predate the viewer's own like
+  const likeCount = Math.max(
+    likeCounts.get(recipe.id) ?? recipe.like_count,
+    isLiked ? 1 : 0,
+  );
 
   return (
     <div className="group relative overflow-hidden rounded-md">
       {/* Mobile: top bar with avatar + username */}
       <div className="flex items-center gap-2 py-2 sm:hidden">
-        <Link href={profileHref} className="flex items-center gap-2">
-          <Avatar className="h-6 w-6">
-            {avatarUrl && (
-              <AvatarImage src={avatarUrl} alt={displayName ?? t("user")} />
-            )}
-            <AvatarFallback className="text-[10px]">{initials}</AvatarFallback>
-          </Avatar>
+        <AppLink href={profileHref} className="flex items-center gap-2">
+          <UserAvatar src={avatarUrl} name={shownName} size={24} />
           <span className="text-xs font-medium">
-            {displayName ?? t("anonymous")}
+            {shownName}
           </span>
-        </Link>
+        </AppLink>
       </div>
 
       {/* Image */}
@@ -120,46 +104,41 @@ export const GalleryCard = memo(function GalleryCard({
         )}
 
         {/* Invisible link covering the image area */}
-        <Link
+        <AppLink
           href={`/recipes/${recipe.slug}-${recipe.id}`}
           className="absolute inset-0 z-0"
           aria-label={recipe.simulation ?? t("viewRecipe")}
         />
 
         {/* Desktop hover overlay */}
-        <div className="pointer-events-none absolute inset-0 hidden bg-gradient-to-t from-black/60 via-transparent to-black/30 opacity-0 transition-opacity duration-200 sm:block sm:group-hover:opacity-100" />
+        <div className="pointer-events-none absolute inset-0 hidden bg-gradient-to-t from-black/60 via-transparent to-black/30 opacity-0 transition-opacity duration-200 sm:block sm:group-focus-within:opacity-100 sm:group-hover:opacity-100" />
 
         {/* Desktop hover: top-left avatar + username */}
-        <div className="absolute left-3 top-3 z-10 hidden items-center gap-2 opacity-0 transition-opacity duration-200 sm:flex sm:group-hover:opacity-100">
-          <Link href={profileHref} className="flex items-center gap-2">
-            <Avatar className="h-7 w-7">
-              {avatarUrl && (
-                <AvatarImage src={avatarUrl} alt={displayName ?? t("user")} />
-              )}
-              <AvatarFallback className="text-[10px]">
-                {initials}
-              </AvatarFallback>
-            </Avatar>
+        <div className="absolute left-3 top-3 z-10 hidden items-center gap-2 opacity-0 transition-opacity duration-200 sm:flex sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
+          <AppLink href={profileHref} className="flex items-center gap-2">
+            <UserAvatar src={avatarUrl} name={shownName} size={28} />
             <span className="text-sm font-medium text-white drop-shadow-sm">
-              {displayName ?? t("anonymous")}
+              {shownName}
             </span>
-          </Link>
+          </AppLink>
         </div>
 
         {/* Desktop hover: bottom-right like + bookmark + collection */}
-        <div className="absolute bottom-3 right-3 z-10 hidden items-center gap-2 opacity-0 transition-opacity duration-200 sm:flex sm:group-hover:opacity-100">
+        <div className="absolute bottom-3 right-3 z-10 hidden items-center gap-2 opacity-0 transition-opacity duration-200 sm:flex sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
           <button
             onClick={(e) => toggleLike(recipe.id, e)}
+            aria-label={t("like")}
+            aria-pressed={isLiked}
             className="flex items-center gap-1 rounded-full bg-black/40 px-2.5 py-1 text-xs text-white backdrop-blur-sm transition-colors hover:bg-black/60"
           >
             <Heart
               className={`h-3.5 w-3.5 ${
-                likes.has(recipe.id)
+                isLiked
                   ? "fill-red-500 text-red-500"
                   : "text-white"
               }`}
             />
-            <span>{likeCounts.get(recipe.id) ?? recipe.like_count}</span>
+            <span>{likeCount}</span>
           </button>
           <button
             onClick={(e) => toggleBookmark(recipe.id, e)}
@@ -186,17 +165,19 @@ export const GalleryCard = memo(function GalleryCard({
       <div className="flex items-center justify-between py-2 sm:hidden">
         <button
           onClick={(e) => toggleLike(recipe.id, e)}
+          aria-label={t("like")}
+          aria-pressed={isLiked}
           className="flex items-center gap-1 text-xs"
         >
           <Heart
             className={`h-4 w-4 ${
-              likes.has(recipe.id)
+              isLiked
                 ? "fill-red-500 text-red-500"
                 : "text-muted-foreground"
             }`}
           />
           <span className="text-muted-foreground">
-            {likeCounts.get(recipe.id) ?? recipe.like_count}
+            {likeCount}
           </span>
         </button>
         <div className="flex items-center gap-2">

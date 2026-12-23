@@ -1,6 +1,6 @@
 "use client";
 
-import { Link } from "@/i18n/navigation";
+import { AppLink } from "@/components/app-link";
 import { useTranslations } from "next-intl";
 
 export function Footer() {
@@ -13,18 +13,18 @@ export function Footer() {
           {t("copyright", { year: new Date().getFullYear() })}
         </p>
         <nav className="flex items-center gap-6">
-          <Link
+          <AppLink
             href="/privacy"
             className="text-sm text-muted-foreground transition-colors hover:text-foreground"
           >
             {t("privacy")}
-          </Link>
-          <Link
+          </AppLink>
+          <AppLink
             href="/terms"
             className="text-sm text-muted-foreground transition-colors hover:text-foreground"
           >
             {t("terms")}
-          </Link>
+          </AppLink>
           <a
             href="https://tally.so/r/b5lQag"
             target="_blank"

@@ -6,8 +6,9 @@ import { fromLensSlug, toSlug } from "@/lib/slug";
 import { GALLERY_SELECT } from "@/lib/queries";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { getAlternates } from "@/lib/seo";
+import { unwrap } from "@/lib/supabase/unwrap";
 
-export const revalidate = 3600;
+export const revalidate = 86400; // recipe changes revalidate on demand
 
 interface Props {
   params: Promise<{ slug: string; locale: string }>;
@@ -15,7 +16,7 @@ interface Props {
 
 async function getAllLensNames() {
   const supabase = createStaticClient();
-  const { data } = await supabase.from("lenses").select("name");
+  const data = unwrap(await supabase.from("lenses").select("name"));
   return (data ?? []).map((l) => l.name);
 }
 
@@ -43,12 +44,15 @@ export default async function LensPage({ params }: Props) {
 
   const supabase = createStaticClient();
 
-  const { data: recipes } = await supabase
-    .from("recipes_with_stats")
-    .select(GALLERY_SELECT)
-    .eq("lens_model", lens)
-    .order("created_at", { ascending: false })
-    .limit(24);
+  const recipes = unwrap(
+    await supabase
+      .from("recipes_with_stats")
+      .select(GALLERY_SELECT)
+      .eq("lens_model", lens)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(24),
+  );
 
   return (
     <div className="container py-8 md:py-12">
@@ -60,7 +64,7 @@ export default async function LensPage({ params }: Props) {
           </p>
         </div>
         {recipes && recipes.length > 0 ? (
-          <GalleryGrid initialRecipes={recipes} />
+          <GalleryGrid initialRecipes={recipes} lens={lens} />
         ) : (
           <p className="text-center text-sm text-muted-foreground py-20">
             {t("emptyLens", { name: lens })}

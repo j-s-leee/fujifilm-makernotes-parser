@@ -1,6 +1,8 @@
 "use client";
 
 import Image from "next/image";
+import { SearchX } from "lucide-react";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { GalleryGrid } from "@/components/gallery-grid";
 import type { GalleryRecipe } from "@/components/gallery-card";
 import { useTranslations } from "next-intl";
@@ -21,9 +23,11 @@ export function RecommendResults({
 
   if (recipes.length === 0) {
     return (
-      <p className="text-center text-sm text-muted-foreground py-10">
-        {t("noResults")}
-      </p>
+      <EmptyState
+        title={t("noResults")}
+        icon={<SearchX className="h-8 w-8" />}
+        headingLevel={2}
+      />
     );
   }
 

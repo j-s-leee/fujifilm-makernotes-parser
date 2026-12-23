@@ -1,14 +1,20 @@
 "use client";
 
-import { useState } from "react";
-import dynamic from "next/dynamic";
-import { Link } from "@/i18n/navigation";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { useUser } from "@/hooks/use-user";
-import { useTranslations, useLocale } from "next-intl";
-import { Globe } from "lucide-react";
+import { useEffect, useState } from "react";
 import { SiInstagram, SiYoutube } from "@icons-pack/react-simple-icons";
+import { Globe, Pencil } from "lucide-react";
+import dynamic from "next/dynamic";
+import { useLocale, useTranslations } from "next-intl";
+import { Button } from "@astryxdesign/core/Button";
+import { Heading } from "@astryxdesign/core/Heading";
+import { HStack } from "@astryxdesign/core/HStack";
+import { IconButton } from "@astryxdesign/core/IconButton";
+import { Text } from "@astryxdesign/core/Text";
+import { VStack } from "@astryxdesign/core/VStack";
 import { FollowButton } from "@/components/follow-button";
+import { UserAvatar } from "@/components/user-avatar";
+import { useUser } from "@/hooks/use-user";
+import { loadSupabase } from "@/lib/supabase/lazy";
 
 const FollowListModal = dynamic(
   () => import("@/components/follow-list-modal").then((m) => m.FollowListModal),
@@ -40,23 +46,44 @@ export function UserProfileHeader({ profile, stats }: UserProfileHeaderProps) {
   const isOwner = user?.id === profile.id;
   const t = useTranslations("userProfile");
   const locale = useLocale();
-  const [followerCount, setFollowerCount] = useState(stats.followerCount);
-  const [listModalMode, setListModalMode] = useState<
-    "followers" | "following" | null
-  >(null);
+  const [counts, setCounts] = useState(stats);
+  const [listMode, setListMode] = useState<"followers" | "following" | null>(
+    null,
+  );
 
-  const initials = profile.displayName
-    ? profile.displayName
-        .split(" ")
-        .map((n) => n[0])
-        .join("")
-        .toUpperCase()
-        .slice(0, 2)
-    : "?";
+  // The page is cached. Signed-in users can change these numbers, so they get
+  // the current ones.
+  const viewerId = user?.id;
+  useEffect(() => {
+    if (!viewerId) return;
+    let cancelled = false;
+    loadSupabase()
+      .then((supabase) =>
+        supabase.rpc("get_user_stats", { p_user_id: profile.id }),
+      )
+      .then(({ data }) => {
+        const row = data?.[0];
+        if (cancelled || !row) return;
+        setCounts((prev) => ({
+          ...prev,
+          recipeCount: Number(row.recipe_count ?? 0),
+          totalLikes: Number(row.total_likes ?? 0),
+          totalBookmarks: Number(row.total_bookmarks ?? 0),
+          followerCount: Number(row.follower_count ?? 0),
+          followingCount: Number(row.following_count ?? 0),
+        }));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [viewerId, profile.id]);
 
+  const name = profile.displayName ?? profile.username ?? "User";
   const joinedDate = new Date(stats.joinedAt).toLocaleDateString(locale, {
     month: "short",
     year: "numeric",
+    timeZone: "UTC",
   });
 
   const snsLinks = (
@@ -82,116 +109,98 @@ export function UserProfileHeader({ profile, stats }: UserProfileHeaderProps) {
       !!link,
   );
 
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-start gap-4">
-        <Avatar className="h-16 w-16 shrink-0">
-          {profile.avatarUrl && (
-            <AvatarImage
-              src={profile.avatarUrl}
-              alt={profile.displayName ?? profile.username ?? "User"}
-            />
-          )}
-          <AvatarFallback className="text-lg">{initials}</AvatarFallback>
-        </Avatar>
+  const totals = [
+    { label: t("recipeCount", { count: counts.recipeCount }), value: counts.recipeCount },
+    { label: t("likeCount", { count: counts.totalLikes }), value: counts.totalLikes },
+    { label: t("bookmarkCount", { count: counts.totalBookmarks }), value: counts.totalBookmarks },
+  ];
 
-        <div className="flex flex-1 flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight">
-              {profile.displayName ?? profile.username ?? "User"}
-            </h1>
+  return (
+    <VStack gap={5}>
+      <HStack gap={4} align="start">
+        <UserAvatar src={profile.avatarUrl} name={name} size={72} />
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <HStack gap={1} align="center" wrap="wrap">
+            <Heading level={1}>{name}</Heading>
             {snsLinks.map(({ href, Icon, label }) => (
-              <a
+              <IconButton
                 key={href}
+                label={label}
+                icon={<Icon className="h-4 w-4" />}
+                variant="ghost"
+                size="sm"
                 href={href}
+                as="a"
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label={label}
-                className="text-muted-foreground transition-colors hover:text-foreground"
-              >
-                <Icon className="h-4 w-4" />
-              </a>
+              />
             ))}
-          </div>
-
+          </HStack>
           {profile.username && (
-            <p className="text-sm text-muted-foreground">@{profile.username}</p>
+            <Text as="p" color="secondary">
+              @{profile.username}
+            </Text>
           )}
-
-          <div className="flex gap-3 text-sm">
-            <button
-              onClick={() => setListModalMode("followers")}
-              className="font-medium text-foreground hover:underline"
-            >
-              {followerCount} {t("followers", { count: followerCount })}
-            </button>
-            <button
-              onClick={() => setListModalMode("following")}
-              className="font-medium text-foreground hover:underline"
-            >
-              {stats.followingCount}{" "}
-              {t("following", { count: stats.followingCount })}
-            </button>
-          </div>
-
-          <p className="text-xs text-muted-foreground">
+          <Text as="p" type="supporting">
             {t("joined", { date: joinedDate })}
-          </p>
-          {isOwner && (
-            <Link
-              href="/profile"
-              className="mt-1 text-sm font-medium text-primary hover:underline"
-            >
-              {t("editProfile")}
-            </Link>
-          )}
+          </Text>
         </div>
-
-        {!isOwner && (
+        {isOwner ? (
+          <Button
+            label={t("editProfile")}
+            icon={<Pencil className="h-4 w-4" />}
+            size="sm"
+            href="/profile"
+          />
+        ) : (
           <FollowButton
             targetUserId={profile.id}
             onFollowChange={(isFollowing) =>
-              setFollowerCount((c) => (isFollowing ? c + 1 : c - 1))
+              setCounts((prev) => ({
+                ...prev,
+                followerCount: Math.max(
+                  0,
+                  prev.followerCount + (isFollowing ? 1 : -1),
+                ),
+              }))
             }
           />
         )}
-      </div>
+      </HStack>
 
-      <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-lg border border-border bg-card px-4 py-3 text-center">
-          <p className="text-2xl font-bold tracking-tight">
-            {stats.recipeCount}
-          </p>
-          <p className="text-xs text-muted-foreground">
-            {t("recipeCount", { count: stats.recipeCount })}
-          </p>
-        </div>
-        <div className="rounded-lg border border-border bg-card px-4 py-3 text-center">
-          <p className="text-2xl font-bold tracking-tight">
-            {stats.totalLikes}
-          </p>
-          <p className="text-xs text-muted-foreground">
-            {t("likeCount", { count: stats.totalLikes })}
-          </p>
-        </div>
-        <div className="rounded-lg border border-border bg-card px-4 py-3 text-center">
-          <p className="text-2xl font-bold tracking-tight">
-            {stats.totalBookmarks}
-          </p>
-          <p className="text-xs text-muted-foreground">
-            {t("bookmarkCount", { count: stats.totalBookmarks })}
-          </p>
-        </div>
-      </div>
+      <HStack gap={5} align="center" wrap="wrap">
+        {totals.map(({ label, value }) => (
+          <Text key={label}>
+            <Text weight="semibold" hasTabularNumbers>
+              {value}
+            </Text>{" "}
+            {label}
+          </Text>
+        ))}
+        <HStack gap={1}>
+          <Button
+            label={`${counts.followerCount} ${t("followers", { count: counts.followerCount })}`}
+            variant="ghost"
+            size="sm"
+            onClick={() => setListMode("followers")}
+          />
+          <Button
+            label={`${counts.followingCount} ${t("following", { count: counts.followingCount })}`}
+            variant="ghost"
+            size="sm"
+            onClick={() => setListMode("following")}
+          />
+        </HStack>
+      </HStack>
 
-      {listModalMode && (
+      {listMode && (
         <FollowListModal
           targetUserId={profile.id}
-          initialMode={listModalMode}
-          open={listModalMode !== null}
-          onOpenChange={(open) => !open && setListModalMode(null)}
+          initialMode={listMode}
+          open
+          onOpenChange={(open) => !open && setListMode(null)}
         />
       )}
-    </div>
+    </VStack>
   );
 }

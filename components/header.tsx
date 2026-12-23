@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
+import dynamic from "next/dynamic";
+import Image from "next/image";
 import {
   Bookmark,
   BookOpen,
@@ -15,123 +17,93 @@ import {
   SlidersHorizontal,
   User,
   X,
+  type LucideIcon,
 } from "lucide-react";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { ModeToggle } from "@/components/mode-toggle";
-import { LocaleSwitcher } from "@/components/locale-switcher";
-import dynamic from "next/dynamic";
-import type { LoginFeature } from "@/components/login-prompt-modal";
-import { useUser } from "@/hooks/use-user";
 import { useTranslations } from "next-intl";
+import { Avatar } from "@astryxdesign/core/Avatar";
+import { Button } from "@astryxdesign/core/Button";
+import { IconButton } from "@astryxdesign/core/IconButton";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { AppLink } from "@/components/app-link";
+import { LazyMenu } from "@/components/lazy-menu";
+import { LocaleSwitcher } from "@/components/locale-switcher";
+import { ModeToggle } from "@/components/mode-toggle";
+import type { LoginFeature } from "@/components/login-prompt-modal";
+import { useUserInteractions } from "@/contexts/user-interactions-context";
+import { useUser } from "@/hooks/use-user";
+import { usePathname, useRouter } from "@/i18n/navigation";
+import { loadSupabase } from "@/lib/supabase/lazy";
 
 const UploadRecipeModal = dynamic(
   () =>
-    import("@/components/upload-recipe-modal").then(
-      (m) => m.UploadRecipeModal
-    ),
-  { ssr: false }
+    import("@/components/upload-recipe-modal").then((m) => m.UploadRecipeModal),
+  { ssr: false },
 );
 
-const LoginPromptModal = dynamic(
-  () =>
-    import("@/components/login-prompt-modal").then(
-      (m) => m.LoginPromptModal
-    ),
-  { ssr: false }
-);
-import { createClient } from "@/lib/supabase/client";
-import Image from "next/image";
-import { Link, useRouter } from "@/i18n/navigation";
-
-function getInitials(name: string | null | undefined): string {
-  if (!name) return "?";
-  return name
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
+interface NavItem {
+  href: string;
+  key: string;
+  Icon: LucideIcon;
+  /** Signed-out visitors get the login prompt for this feature instead. */
+  requires?: LoginFeature;
 }
 
+const NAV_ITEMS: NavItem[] = [
+  { href: "/recipes", key: "recipes", Icon: SlidersHorizontal },
+  { href: "/recommend", key: "recommend", Icon: ScanSearch },
+  { href: "/bookmarks", key: "bookmarks", Icon: Bookmark, requires: "bookmarks" },
+  { href: "/likes", key: "likes", Icon: Heart, requires: "likes" },
+  { href: "/collections", key: "collections", Icon: FolderOpen, requires: "collections" },
+  { href: "/changelog", key: "changelog", Icon: Newspaper },
+  { href: "/guide", key: "guide", Icon: BookOpen },
+];
+
 export function Header() {
-  const { user, loading } = useUser();
+  const { user, loading, profile, profileLoaded } = useUser();
+  const { promptLogin } = useUserInteractions();
   const router = useRouter();
+  const pathname = usePathname();
   const t = useTranslations("nav");
+  const tUi = useTranslations("ui");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
-  const [loginPromptFeature, setLoginPromptFeature] =
-    useState<LoginFeature | null>(null);
-  const [profile, setProfile] = useState<{
-    display_name: string | null;
-    username: string | null;
-    avatar_url: string | null;
-  } | null>(null);
-  const [profileLoaded, setProfileLoaded] = useState(false);
 
-  const loadProfile = useCallback(async () => {
-    try {
-      const res = await fetch("/api/profile");
-      if (res.ok) {
-        setProfile(await res.json());
-      }
-    } catch {
-      // silently fail
-    } finally {
-      setProfileLoaded(true);
-    }
-  }, []);
+  const displayName =
+    profile?.displayName ?? profile?.username ?? t("profile");
 
-  useEffect(() => {
-    if (user) {
-      setProfileLoaded(false);
-      loadProfile();
-    } else {
-      setProfile(null);
-      setProfileLoaded(false);
-    }
-  }, [user, loadProfile]);
-
-  const avatarUrl = profile?.avatar_url ?? null;
-  const displayName = profile?.display_name ?? null;
-  const initials = getInitials(displayName);
-
-  const avatarElement = profileLoaded ? (
-    <Avatar className="h-8 w-8 cursor-pointer">
-      {avatarUrl && <AvatarImage src={avatarUrl} alt={displayName ?? "User"} />}
-      <AvatarFallback className="text-xs">{initials}</AvatarFallback>
-    </Avatar>
-  ) : (
-    <div className="h-8 w-8 animate-pulse rounded-full bg-muted" />
-  );
-
-  /** Navigate if logged in, otherwise show login prompt modal */
-  const navOrPrompt = (href: string, feature: LoginFeature) => {
-    if (user) {
-      router.push(href);
-    } else {
-      setLoginPromptFeature(feature);
-    }
+  const renderNavItem = ({ href, key, Icon, requires }: NavItem, isMobile: boolean) => {
+    const isCurrent = pathname === href || pathname.startsWith(`${href}/`);
+    const needsLogin = !!requires && !user && !loading;
+    const target = needsLogin
+      ? { onClick: () => promptLogin(requires) }
+      : { href };
+    return (
+      <Button
+        key={href}
+        label={t(key)}
+        icon={<Icon className="h-4 w-4" />}
+        variant={isCurrent ? "secondary" : "ghost"}
+        size={isMobile ? "md" : "sm"}
+        width={isMobile ? "100%" : undefined}
+        aria-current={isCurrent ? "page" : undefined}
+        className={isMobile ? "justify-start" : undefined}
+        {...target}
+      />
+    );
   };
 
-  const navLinkClass =
-    "flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground cursor-pointer";
-  const mobileNavLinkClass =
-    "flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer";
+  const signOut = async () => {
+    const supabase = await loadSupabase();
+    await supabase.auth.signOut();
+    router.push("/");
+  };
 
   return (
     <>
       <header className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-        <div className="container flex items-center justify-between py-3">
-          <div className="flex items-center gap-6">
-            <Link href="/" className="flex items-center gap-2">
+        <div className="container flex items-center justify-between gap-2 py-2">
+          <div className="flex items-center gap-4">
+            <AppLink href="/" className="flex shrink-0 items-center gap-2 p-1">
               <Image
                 src="/logo/favicon-32x32.png"
                 alt="film-simulation.site"
@@ -139,197 +111,101 @@ export function Header() {
                 height={20}
                 unoptimized
               />
-            </Link>
-            <nav className="hidden items-center gap-5 lg:flex">
-              <Link href="/recipes" className={navLinkClass}>
-                <SlidersHorizontal className="h-4 w-4" />
-                {t("recipes")}
-              </Link>
-              <Link href="/recommend" className={navLinkClass}>
-                <ScanSearch className="h-4 w-4" />
-                {t("recommend")}
-              </Link>
-              <button
-                onClick={() => navOrPrompt("/bookmarks", "bookmarks")}
-                className={navLinkClass}
-              >
-                <Bookmark className="h-4 w-4" />
-                {t("bookmarks")}
-              </button>
-              <button
-                onClick={() => navOrPrompt("/likes", "likes")}
-                className={navLinkClass}
-              >
-                <Heart className="h-4 w-4" />
-                {t("likes")}
-              </button>
-              <button
-                onClick={() => navOrPrompt("/collections", "collections")}
-                className={navLinkClass}
-              >
-                <FolderOpen className="h-4 w-4" />
-                {t("collections")}
-              </button>
-              <Link href="/changelog" className={navLinkClass}>
-                <Newspaper className="h-4 w-4" />
-                {t("changelog")}
-              </Link>
-              <Link href="/guide" className={navLinkClass}>
-                <BookOpen className="h-4 w-4" />
-                {t("guide")}
-              </Link>
+            </AppLink>
+            <nav className="hidden items-center gap-1 lg:flex">
+              {NAV_ITEMS.map((item) => renderNavItem(item, false))}
             </nav>
           </div>
-          <div className="flex items-center gap-4">
-            {!loading && (
-              <>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8 lg:hidden"
-                  onClick={() => setUploadModalOpen(true)}
-                  aria-label={t("scan")}
-                >
-                  <ScanLine className="h-4 w-4" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="hidden lg:inline-flex"
-                  onClick={() => setUploadModalOpen(true)}
-                >
-                  <ScanLine className="mr-2 h-4 w-4" />
-                  {t("scan")}
-                </Button>
-                <UploadRecipeModal
-                  open={uploadModalOpen}
-                  onOpenChange={setUploadModalOpen}
+          <div className="flex items-center gap-1">
+            <span className="lg:hidden">
+              <IconButton
+                label={t("scan")}
+                icon={<ScanLine className="h-4 w-4" />}
+                variant="ghost"
+                onClick={() => setUploadModalOpen(true)}
+              />
+            </span>
+            <span className="hidden lg:inline-flex">
+              <Button
+                label={t("scan")}
+                icon={<ScanLine className="h-4 w-4" />}
+                variant="ghost"
+                size="sm"
+                onClick={() => setUploadModalOpen(true)}
+              />
+            </span>
+            {loading ? null : user ? (
+              profileLoaded ? (
+                <LazyMenu
+                  label={displayName}
+                  icon={
+                    <Avatar
+                      src={profile?.avatarUrl ?? undefined}
+                      name={displayName}
+                      size={28}
+                      tooltip={false}
+                    />
+                  }
+                  items={[
+                    {
+                      label: t("profile"),
+                      icon: <User className="h-4 w-4" />,
+                      href: `/u/${profile?.username ?? user.id}`,
+                    },
+                    { type: "divider" },
+                    {
+                      label: t("signOut"),
+                      icon: <LogOut className="h-4 w-4" />,
+                      onClick: () => void signOut(),
+                    },
+                  ]}
                 />
-                {user ? (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      {avatarElement}
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem asChild>
-                        <Link href={`/u/${profile?.username ?? user?.id}`}>
-                          <User className="mr-2 h-4 w-4" />
-                          {t("profile")}
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        onClick={async () => {
-                          await createClient().auth.signOut();
-                          router.push("/");
-                          router.refresh();
-                        }}
-                      >
-                        <LogOut className="mr-2 h-4 w-4" />
-                        {t("signOut")}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                ) : (
-                  <Link href="/login">
-                    <Button variant="ghost" size="sm">
-                      <LogIn className="mr-2 h-4 w-4" />
-                      {t("signIn")}
-                    </Button>
-                  </Link>
-                )}
-              </>
+              ) : (
+                <Skeleton width={28} height={28} radius="rounded" />
+              )
+            ) : (
+              <Button
+                label={t("signIn")}
+                icon={<LogIn className="h-4 w-4" />}
+                variant="ghost"
+                size="sm"
+                href="/login"
+              />
             )}
             <LocaleSwitcher />
             <ModeToggle />
-            <button
-              className="lg:hidden"
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              aria-label="Toggle menu"
-            >
-              {mobileMenuOpen ? (
-                <X className="h-5 w-5" />
-              ) : (
-                <Menu className="h-5 w-5" />
-              )}
-            </button>
+            <span className="lg:hidden">
+              <IconButton
+                label={tUi("toggleMenu")}
+                icon={
+                  mobileMenuOpen ? (
+                    <X className="h-5 w-5" />
+                  ) : (
+                    <Menu className="h-5 w-5" />
+                  )
+                }
+                variant="ghost"
+                aria-expanded={mobileMenuOpen}
+                aria-controls="mobile-nav"
+                onClick={() => setMobileMenuOpen((open) => !open)}
+              />
+            </span>
           </div>
         </div>
         {mobileMenuOpen && (
-          <nav className="container flex flex-col gap-1 border-t border-border py-3 lg:hidden">
-            <Link
-              href="/recipes"
-              onClick={() => setMobileMenuOpen(false)}
-              className={mobileNavLinkClass}
-            >
-              <SlidersHorizontal className="h-4 w-4" />
-              {t("recipes")}
-            </Link>
-            <Link
-              href="/recommend"
-              onClick={() => setMobileMenuOpen(false)}
-              className={mobileNavLinkClass}
-            >
-              <ScanSearch className="h-4 w-4" />
-              {t("recommend")}
-            </Link>
-            <button
-              onClick={() => {
-                setMobileMenuOpen(false);
-                navOrPrompt("/bookmarks", "bookmarks");
-              }}
-              className={mobileNavLinkClass}
-            >
-              <Bookmark className="h-4 w-4" />
-              {t("bookmarks")}
-            </button>
-            <button
-              onClick={() => {
-                setMobileMenuOpen(false);
-                navOrPrompt("/likes", "likes");
-              }}
-              className={mobileNavLinkClass}
-            >
-              <Heart className="h-4 w-4" />
-              {t("likes")}
-            </button>
-            <button
-              onClick={() => {
-                setMobileMenuOpen(false);
-                navOrPrompt("/collections", "collections");
-              }}
-              className={mobileNavLinkClass}
-            >
-              <FolderOpen className="h-4 w-4" />
-              {t("collections")}
-            </button>
-            <Link
-              href="/changelog"
-              onClick={() => setMobileMenuOpen(false)}
-              className={mobileNavLinkClass}
-            >
-              <Newspaper className="h-4 w-4" />
-              {t("changelog")}
-            </Link>
-            <Link
-              href="/guide"
-              onClick={() => setMobileMenuOpen(false)}
-              className={mobileNavLinkClass}
-            >
-              <BookOpen className="h-4 w-4" />
-              {t("guide")}
-            </Link>
+          <nav
+            id="mobile-nav"
+            className="container flex flex-col gap-1 border-t border-border py-3 lg:hidden"
+            onClick={() => setMobileMenuOpen(false)}
+          >
+            {NAV_ITEMS.map((item) => renderNavItem(item, true))}
           </nav>
         )}
       </header>
 
-      <LoginPromptModal
-        open={loginPromptFeature !== null}
-        onOpenChange={(open) => {
-          if (!open) setLoginPromptFeature(null);
-        }}
-        feature={loginPromptFeature ?? "recommend"}
-      />
+      {uploadModalOpen && (
+        <UploadRecipeModal open onOpenChange={setUploadModalOpen} />
+      )}
     </>
   );
 }

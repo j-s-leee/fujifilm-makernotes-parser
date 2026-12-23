@@ -2,45 +2,44 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import { Link } from "@/i18n/navigation";
 import {
-  Heart,
   Bookmark,
-  FolderPlus,
-  Share2,
-  NotebookText,
-  MoreHorizontal,
-  Trash2,
   Flag,
+  FolderPlus,
+  Heart,
+  MoreHorizontal,
+  Share2,
+  Trash2,
 } from "lucide-react";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import dynamic from "next/dynamic";
+import { useTranslations } from "next-intl";
+import { toast } from "sonner";
+import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
+import { Divider } from "@astryxdesign/core/Divider";
+import { HStack } from "@astryxdesign/core/HStack";
+import { IconButton } from "@astryxdesign/core/IconButton";
+import { Token } from "@astryxdesign/core/Token";
+import { VStack } from "@astryxdesign/core/VStack";
+import { CollectionPopover } from "@/components/collection-popover";
+import { AppLink } from "@/components/app-link";
+import { LazyMenu } from "@/components/lazy-menu";
+import type { CarouselPhoto } from "@/components/photo-carousel";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  RecipeSettings,
+  type RecipeSettingsRecipe,
+} from "@/components/recipe-settings";
+import { UserAvatar } from "@/components/user-avatar";
 import { useUserInteractions } from "@/contexts/user-interactions-context";
 import { useUser } from "@/hooks/use-user";
 import { getThumbnailUrl } from "@/lib/get-thumbnail-url";
 import { toSlug } from "@/lib/slug";
-import dynamic from "next/dynamic";
-import type { RecipeSettingsRecipe } from "@/components/recipe-settings";
-import { useTranslations } from "next-intl";
-import { PhotoCarousel } from "@/components/photo-carousel";
-import type { CarouselPhoto } from "@/components/photo-carousel";
+import { loadSupabase } from "@/lib/supabase/lazy";
 
-const CollectionPopover = dynamic(
-  () =>
-    import("@/components/bookmark-popover").then((m) => m.CollectionPopover),
-  { ssr: false },
-);
-const RecipeSettingsModal = dynamic(
-  () =>
-    import("@/components/recipe-settings-modal").then(
-      (m) => m.RecipeSettingsModal,
-    ),
-  { ssr: false },
+// Rendered on the server too, but its animation code is only sent for recipes
+// with more than one photo
+const PhotoCarousel = dynamic(() =>
+  import("@/components/photo-carousel").then((m) => m.PhotoCarousel),
 );
 const DeleteRecipeDialog = dynamic(
   () =>
@@ -81,7 +80,7 @@ interface RecipeHeroProps {
 }
 
 export function RecipeHero({ recipe, settings, sharer, photos }: RecipeHeroProps) {
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [bookmarkCount, setBookmarkCount] = useState(recipe.bookmark_count);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const { user } = useUser();
@@ -101,22 +100,46 @@ export function RecipeHero({ recipe, settings, sharer, photos }: RecipeHeroProps
     mergeLikeCounts([recipe]);
   }, [recipe, mergeLikeCounts]);
 
+  // The page is cached, so signed-in users (who can change the counts and
+  // would notice) get the current ones. Everyone else sees the cached values.
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    loadSupabase()
+      .then((supabase) =>
+        supabase
+          .from("recipes")
+          .select("id, like_count, bookmark_count")
+          .eq("id", recipe.id)
+          .maybeSingle(),
+      )
+      .then(({ data }) => {
+        if (cancelled || !data) return;
+        mergeLikeCounts([data], true);
+        setBookmarkCount(data.bookmark_count);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, recipe.id, mergeLikeCounts]);
+
   // New images → pass path for loader; legacy → pass full R2 URL
   const thumbnailUrl = recipe.thumbnail_width
     ? recipe.thumbnail_path
     : getThumbnailUrl(recipe.thumbnail_path);
   const isBookmarked = bookmarks.has(recipe.id);
   const isLiked = likes.has(recipe.id);
-  const likeCount = likeCounts.get(recipe.id) ?? recipe.like_count;
-
-  const sharerInitials = sharer
-    ? sharer.displayName
-        .split(" ")
-        .map((n) => n[0])
-        .join("")
-        .toUpperCase()
-        .slice(0, 2)
-    : "?";
+  const likeCount = Math.max(
+    likeCounts.get(recipe.id) ?? recipe.like_count,
+    isLiked ? 1 : 0,
+  );
+  const sharerName = sharer
+    ? sharer.username
+      ? `@${sharer.username}`
+      : sharer.displayName
+    : tCommon("anonymous");
 
   const profileHref = sharer
     ? `/u/${sharer.username ?? sharer.userId}`
@@ -124,14 +147,25 @@ export function RecipeHero({ recipe, settings, sharer, photos }: RecipeHeroProps
 
   const handleShare = async () => {
     const url = `${window.location.origin}/recipes/${recipe.slug}-${recipe.id}`;
-    if (navigator.share) {
-      navigator.share({ title: recipe.simulation ?? "Recipe", url });
-    } else {
-      await navigator.clipboard.writeText(url);
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: recipe.simulation ?? "Recipe", url });
+      } else {
+        await navigator.clipboard.writeText(url);
+        toast.success(tCommon("linkCopied"));
+      }
+    } catch {
+      // The share sheet was dismissed
     }
   };
 
-  const bookmarkCount = recipe.bookmark_count;
+  const handleBookmark = async () => {
+    const wasBookmarked = isBookmarked;
+    const isSaved = await toggleBookmark(recipe.id);
+    if (isSaved) {
+      setBookmarkCount((n) => Math.max(0, n + (wasBookmarked ? -1 : 1)));
+    }
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -158,161 +192,138 @@ export function RecipeHero({ recipe, settings, sharer, photos }: RecipeHeroProps
         </div>
       )}
 
-      {/* Metadata & Author card */}
-      <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
-        {/* Row 1: Author + Actions */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-3">
-            {sharer ? (
-              <Link href={profileHref!} className="shrink-0">
-                <Avatar className="h-8 w-8">
-                  {sharer.avatarUrl && (
-                    <AvatarImage
-                      src={sharer.avatarUrl}
-                      alt={sharer.displayName}
-                    />
-                  )}
-                  <AvatarFallback className="text-xs">
-                    {sharerInitials}
-                  </AvatarFallback>
-                </Avatar>
-              </Link>
-            ) : (
-              <Avatar className="h-8 w-8 ring-2 ring-border">
-                <AvatarFallback className="text-xs">?</AvatarFallback>
-              </Avatar>
-            )}
-            {sharer ? (
-              <Link
-                href={profileHref!}
-                className="truncate text-sm text-muted-foreground transition-colors hover:text-foreground"
+      <Card width="100%">
+        <VStack gap={4}>
+          <HStack justify="between" align="center" gap={2} wrap="wrap">
+            {sharer && profileHref ? (
+              <AppLink
+                href={profileHref}
+                className="flex min-w-0 items-center gap-2 text-sm font-medium hover:underline"
               >
-                {t("byUser")}{" "}
-                <span className="font-medium">
-                  {sharer.username ? `@${sharer.username}` : sharer.displayName}
-                </span>
-              </Link>
+                <UserAvatar
+                  src={sharer.avatarUrl}
+                  name={sharer.displayName}
+                  size={32}
+                />
+                <span className="truncate">{sharerName}</span>
+              </AppLink>
             ) : (
-              <span className="text-sm text-muted-foreground">
+              <span className="flex items-center gap-2 text-sm text-muted-foreground">
+                <UserAvatar src={null} name={sharerName} size={32} />
                 {t("byAnonymous")}
               </span>
             )}
-          </div>
-          <div className="flex shrink-0 items-center gap-1">
-            <button
-              onClick={() => toggleLike(recipe.id)}
-              aria-label={tCommon("like")}
-              className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            >
-              <Heart
-                className={`h-4 w-4 ${
-                  isLiked ? "fill-red-500 text-red-500" : ""
-                }`}
-              />
-              {likeCount > 0 && (
-                <span className={`text-xs ${isLiked ? "text-red-500" : ""}`}>
-                  {likeCount}
-                </span>
-              )}
-            </button>
-            <button
-              onClick={() => toggleBookmark(recipe.id)}
-              aria-label={tCommon("bookmark")}
-              className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            >
-              <Bookmark
-                className={`h-4 w-4 ${
-                  isBookmarked ? "fill-foreground text-foreground" : ""
-                }`}
-              />
-              {bookmarkCount > 0 && (
-                <span className="text-xs">{bookmarkCount}</span>
-              )}
-            </button>
-            <CollectionPopover recipeId={recipe.id} recipeThumbnailUrl={getThumbnailUrl(recipe.thumbnail_path, 64, !!recipe.thumbnail_width)}>
-              <button aria-label={tCommon("addToCollection")} className="flex items-center justify-center rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-                <FolderPlus className="h-4 w-4" />
-              </button>
-            </CollectionPopover>
-            <button
-              onClick={handleShare}
-              aria-label={tCommon("share")}
-              className="flex items-center justify-center rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            >
-              <Share2 className="h-4 w-4" />
-            </button>
-            {user && (
-              <DropdownMenu modal={false}>
-                <DropdownMenuTrigger asChild>
-                  <button aria-label={tCommon("moreOptions")} className="flex items-center justify-center rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-                    <MoreHorizontal className="h-4 w-4" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  {isOwner ? (
-                    <DropdownMenuItem onClick={() => setDeleteOpen(true)}>
-                      <Trash2 className="h-4 w-4" />
-                      {t("delete")}
-                    </DropdownMenuItem>
-                  ) : (
-                    <DropdownMenuItem onClick={() => setReportOpen(true)}>
-                      <Flag className="h-4 w-4" />
-                      {t("report")}
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-          </div>
-        </div>
-
-        {/* Row 2: Camera & Lens chips */}
-        {(recipe.camera_model || recipe.lens_model) && (
-          <div className="flex flex-wrap items-center gap-2">
-            {recipe.camera_model && (
-              <Link
-                href={`/recipes/camera/${toSlug(recipe.camera_model)}`}
-                className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+            <HStack gap={0.5} align="center">
+              <Button
+                label={`${tCommon("like")} (${likeCount})`}
+                variant="ghost"
+                size="sm"
+                icon={
+                  <Heart
+                    className={`h-4 w-4 ${isLiked ? "fill-red-500 text-red-500" : ""}`}
+                  />
+                }
+                aria-pressed={isLiked}
+                onClick={() => void toggleLike(recipe.id)}
               >
-                # {recipe.camera_model}
-              </Link>
-            )}
-            {recipe.lens_model && (
-              <Link
-                href={`/recipes/lens/${toSlug(recipe.lens_model)}`}
-                className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                {likeCount}
+              </Button>
+              <Button
+                label={`${tCommon("bookmark")} (${bookmarkCount})`}
+                variant="ghost"
+                size="sm"
+                icon={
+                  <Bookmark
+                    className={`h-4 w-4 ${isBookmarked ? "fill-current" : ""}`}
+                  />
+                }
+                aria-pressed={isBookmarked}
+                onClick={() => void handleBookmark()}
               >
-                # {recipe.lens_model}
-              </Link>
-            )}
-          </div>
-        )}
+                {bookmarkCount}
+              </Button>
+              <CollectionPopover
+                recipeId={recipe.id}
+                recipeThumbnailUrl={getThumbnailUrl(
+                  recipe.thumbnail_path,
+                  64,
+                  !!recipe.thumbnail_width,
+                )}
+              >
+                <IconButton
+                  label={tCommon("addToCollection")}
+                  icon={<FolderPlus className="h-4 w-4" />}
+                  variant="ghost"
+                  size="sm"
+                />
+              </CollectionPopover>
+              <IconButton
+                label={tCommon("share")}
+                icon={<Share2 className="h-4 w-4" />}
+                variant="ghost"
+                size="sm"
+                onClick={() => void handleShare()}
+              />
+              {user && (
+                <LazyMenu
+                  label={tCommon("moreOptions")}
+                  icon={<MoreHorizontal className="h-4 w-4" />}
+                  size="sm"
+                  items={[
+                    isOwner
+                      ? {
+                          label: t("delete"),
+                          icon: <Trash2 className="h-4 w-4" />,
+                          variant: "destructive",
+                          onClick: () => setDeleteOpen(true),
+                        }
+                      : {
+                          label: t("report"),
+                          icon: <Flag className="h-4 w-4" />,
+                          onClick: () => setReportOpen(true),
+                        },
+                  ]}
+                />
+              )}
+            </HStack>
+          </HStack>
 
-        {/* Row 3: View Recipe Settings button */}
-        <button
-          onClick={() => setSettingsOpen(true)}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-        >
-          <NotebookText className="h-4 w-4" />
-          {t("viewRecipe")}
-        </button>
-      </div>
+          {(recipe.camera_model || recipe.lens_model) && (
+            <HStack gap={2} wrap="wrap">
+              {recipe.camera_model && (
+                <Token
+                  label={recipe.camera_model}
+                  href={`/recipes/camera/${toSlug(recipe.camera_model)}`}
+                />
+              )}
+              {recipe.lens_model && (
+                <Token
+                  label={recipe.lens_model}
+                  href={`/recipes/lens/${toSlug(recipe.lens_model)}`}
+                />
+              )}
+            </HStack>
+          )}
 
-      <RecipeSettingsModal
-        recipe={settings}
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
-      />
-      <DeleteRecipeDialog
-        recipeId={recipe.id}
-        open={deleteOpen}
-        onOpenChange={setDeleteOpen}
-      />
-      <ReportRecipeDialog
-        recipeId={recipe.id}
-        open={reportOpen}
-        onOpenChange={setReportOpen}
-      />
+          <Divider />
+          <RecipeSettings recipe={settings} />
+        </VStack>
+      </Card>
+
+      {deleteOpen && (
+        <DeleteRecipeDialog
+          recipeId={recipe.id}
+          open
+          onOpenChange={setDeleteOpen}
+        />
+      )}
+      {reportOpen && (
+        <ReportRecipeDialog
+          recipeId={recipe.id}
+          open
+          onOpenChange={setReportOpen}
+        />
+      )}
     </div>
   );
 }

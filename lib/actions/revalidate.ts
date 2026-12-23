@@ -1,94 +1,47 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { toSlug } from "@/lib/slug";
-import { routing } from "@/i18n/routing";
+import { createClient } from "@/lib/supabase/server";
+import {
+  REVALIDATE_RECIPE_SELECT,
+  revalidateCollectionPage,
+  revalidateProfile,
+  revalidateRecipe,
+  type RevalidatedRecipe,
+} from "@/lib/revalidate";
 
-/**
- * next-intl uses localePrefix "as-needed": the default locale (en) is requested
- * without a prefix (e.g. /u/x), but next-intl's middleware *rewrites* that
- * internally to /en/u/x to satisfy the [locale] route segment. Per Next.js's
- * revalidatePath docs, a rewritten route must be revalidated by its
- * destination path, not the source path the browser sees — so every locale,
- * including the default, needs its prefixed path revalidated. The unprefixed
- * path is also revalidated as a harmless fallback.
- */
-function revalidateLocalizedPath(path: string) {
-  revalidatePath(path, "page");
-  for (const locale of routing.locales) {
-    revalidatePath(`/${locale}${path}`, "page");
-  }
+// Server actions are public endpoints: both check the session, so anonymous
+// callers can't force pages to be regenerated.
+
+/** Refresh cached pages after the signed-in user shares a recipe. */
+export async function revalidateOnRecipeCreated(recipeId: number) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const { data } = await supabase
+    .from("recipes_with_stats")
+    .select(REVALIDATE_RECIPE_SELECT)
+    .eq("id", recipeId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (data) revalidateRecipe(data as RevalidatedRecipe);
 }
 
-function revalidateCategories(params: {
-  simulationSlug: string | null;
-  cameraModel: string | null;
-  lensModel: string | null;
-}) {
-  if (params.simulationSlug) {
-    revalidateLocalizedPath(`/recipes/simulation/${params.simulationSlug}`);
-  }
-  if (params.cameraModel) {
-    revalidateLocalizedPath(`/recipes/camera/${toSlug(params.cameraModel)}`);
-  }
-  if (params.lensModel) {
-    revalidateLocalizedPath(`/recipes/lens/${toSlug(params.lensModel)}`);
-  }
-}
+/** Refresh cached pages after the signed-in user creates, edits or deletes a collection. */
+export async function revalidateOnCollectionChanged(collectionId: number) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user || !Number.isInteger(collectionId)) return;
 
-/**
- * Revalidate pages affected by a new recipe being created.
- * Called client-side after shareRecipe() succeeds.
- */
-export async function revalidateOnRecipeCreated(params: {
-  userId: string;
-  userIdentifier: string | null;
-  simulationSlug: string | null;
-  cameraModel: string | null;
-  lensModel: string | null;
-}) {
-  revalidateLocalizedPath("/");
-  revalidateLocalizedPath(`/u/${params.userIdentifier ?? params.userId}`);
-  revalidateCategories(params);
-}
-
-/**
- * Revalidate pages affected by a recipe being deleted or restored.
- * Called from API routes after soft-delete/restore.
- */
-export async function revalidateOnRecipeChanged(params: {
-  recipeSlug: string | null;
-  recipeId: number;
-  userId: string;
-  userIdentifier: string | null;
-  simulationSlug: string | null;
-  cameraModel: string | null;
-  lensModel: string | null;
-}) {
-  if (params.recipeSlug) {
-    revalidateLocalizedPath(`/recipes/${params.recipeSlug}-${params.recipeId}`);
-  }
-  revalidateLocalizedPath(`/recipes/${params.recipeId}`);
-  revalidateLocalizedPath("/");
-  revalidateLocalizedPath(`/u/${params.userIdentifier ?? params.userId}`);
-  revalidateCategories(params);
-}
-
-/**
- * Revalidate pages affected by a profile update.
- * Called from the profile API route after update.
- */
-export async function revalidateOnProfileUpdated(params: {
-  userId: string;
-  username: string | null;
-  oldUsername?: string | null;
-}) {
-  revalidateLocalizedPath(`/u/${params.userId}`);
-  if (params.username) {
-    revalidateLocalizedPath(`/u/${params.username}`);
-  }
-  if (params.oldUsername) {
-    revalidateLocalizedPath(`/u/${params.oldUsername}`);
-  }
-  revalidateLocalizedPath("/");
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("username")
+    .eq("id", user.id)
+    .maybeSingle();
+  revalidateCollectionPage(collectionId);
+  revalidateProfile(user.id, profile?.username);
 }
