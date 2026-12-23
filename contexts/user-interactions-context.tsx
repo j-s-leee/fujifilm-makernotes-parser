@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 import { useUser } from "@/hooks/use-user";
-import { createClient } from "@/lib/supabase/client";
+import { loadSupabase } from "@/lib/supabase/lazy";
 import { toast } from "sonner";
 import dynamic from "next/dynamic";
 import type { LoginFeature } from "@/components/login-prompt-modal";
@@ -25,10 +25,13 @@ interface UserInteractionsContextValue {
   likes: Set<number>;
   likeCounts: Map<number, number>;
   isLoaded: boolean;
-  toggleBookmark: (recipeId: number, e?: React.MouseEvent) => Promise<void>;
+  /** Resolves to true once the change is saved. */
+  toggleBookmark: (recipeId: number, e?: React.MouseEvent) => Promise<boolean>;
   toggleLike: (recipeId: number, e?: React.MouseEvent) => Promise<void>;
+  /** Seed counts from page data. `isFresh` replaces cached-page values. */
   mergeLikeCounts: (
     recipes: { id: number; like_count: number }[],
+    isFresh?: boolean,
   ) => void;
   promptLogin: (feature: LoginFeature) => void;
 }
@@ -61,6 +64,7 @@ export function UserInteractionsProvider({
   const [loginPromptFeature, setLoginPromptFeature] =
     useState<LoginFeature | null>(null);
   const inflightRef = useRef<Set<string>>(new Set());
+  const toggledLikesRef = useRef<Set<number>>(new Set());
   const bookmarksRef = useRef(bookmarks);
   bookmarksRef.current = bookmarks;
   const likesRef = useRef(likes);
@@ -81,18 +85,21 @@ export function UserInteractionsProvider({
     }
 
     let cancelled = false;
-    const supabase = createClient();
+    const userId = user.id;
 
     async function fetchInteractions() {
+      const supabase = await loadSupabase();
       const [{ data: bmarks }, { data: lks }] = await Promise.all([
         supabase
           .from("bookmarks")
           .select("recipe_id")
-          .eq("user_id", user!.id),
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false }),
         supabase
           .from("likes")
           .select("recipe_id")
-          .eq("user_id", user!.id),
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false }),
       ]);
 
       if (cancelled) return;
@@ -128,14 +135,13 @@ export function UserInteractionsProvider({
 
       if (!user) {
         promptLogin("bookmarks");
-        return;
+        return false;
       }
 
       const key = `bookmark:${recipeId}`;
-      if (inflightRef.current.has(key)) return;
+      if (inflightRef.current.has(key)) return false;
       inflightRef.current.add(key);
 
-      const supabase = createClient();
       const isBookmarked = bookmarksRef.current.has(recipeId);
 
       // optimistic update
@@ -150,6 +156,7 @@ export function UserInteractionsProvider({
       }
 
       try {
+        const supabase = await loadSupabase();
         const { error } = isBookmarked
           ? await supabase
               .from("bookmarks")
@@ -160,6 +167,7 @@ export function UserInteractionsProvider({
               .insert({ user_id: user.id, recipe_id: recipeId });
 
         if (error) throw error;
+        return true;
       } catch {
         // rollback
         if (isBookmarked) {
@@ -172,6 +180,7 @@ export function UserInteractionsProvider({
           });
         }
         toast.error("Something went wrong. Please try again.");
+        return false;
       } finally {
         inflightRef.current.delete(key);
       }
@@ -193,7 +202,7 @@ export function UserInteractionsProvider({
       if (inflightRef.current.has(key)) return;
       inflightRef.current.add(key);
 
-      const supabase = createClient();
+      toggledLikesRef.current.add(recipeId);
       const isLiked = likesRef.current.has(recipeId);
       const prevCount = likeCountsRef.current.get(recipeId) ?? 0;
 
@@ -206,7 +215,7 @@ export function UserInteractionsProvider({
         });
         setLikeCounts((prev) => {
           const next = new Map(prev);
-          next.set(recipeId, prevCount - 1);
+          next.set(recipeId, Math.max(0, prevCount - 1));
           return next;
         });
       } else {
@@ -219,6 +228,7 @@ export function UserInteractionsProvider({
       }
 
       try {
+        const supabase = await loadSupabase();
         const { error } = isLiked
           ? await supabase
               .from("likes")
@@ -254,11 +264,14 @@ export function UserInteractionsProvider({
   );
 
   const mergeLikeCounts = useCallback(
-    (recipes: { id: number; like_count: number }[]) => {
+    (recipes: { id: number; like_count: number }[], isFresh = false) => {
       setLikeCounts((prev) => {
+        // Never overwrite a count the user just changed
+        const canSet = (id: number) =>
+          !prev.has(id) || (isFresh && !toggledLikesRef.current.has(id));
         let changed = false;
         for (const r of recipes) {
-          if (!prev.has(r.id)) {
+          if (canSet(r.id)) {
             changed = true;
             break;
           }
@@ -266,7 +279,7 @@ export function UserInteractionsProvider({
         if (!changed) return prev;
         const next = new Map(prev);
         for (const r of recipes) {
-          if (!next.has(r.id)) next.set(r.id, r.like_count);
+          if (canSet(r.id)) next.set(r.id, r.like_count);
         }
         return next;
       });
@@ -300,13 +313,15 @@ export function UserInteractionsProvider({
   return (
     <UserInteractionsContext.Provider value={value}>
       {children}
-      <LoginPromptModal
-        open={loginPromptFeature !== null}
-        onOpenChange={(open) => {
-          if (!open) setLoginPromptFeature(null);
-        }}
-        feature={loginPromptFeature ?? "bookmarks"}
-      />
+      {loginPromptFeature && (
+        <LoginPromptModal
+          open
+          onOpenChange={(open) => {
+            if (!open) setLoginPromptFeature(null);
+          }}
+          feature={loginPromptFeature}
+        />
+      )}
     </UserInteractionsContext.Provider>
   );
 }

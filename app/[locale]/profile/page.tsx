@@ -2,10 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera } from "lucide-react";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Button } from "@astryxdesign/core/Button";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { LoadError } from "@/components/load-error";
+import { PageHeader } from "@/components/page-header";
+import { PageSpinner } from "@/components/page-spinner";
+import { UserAvatar } from "@/components/user-avatar";
+import { clearCachedProfile } from "@/contexts/user-context";
 import { toast } from "sonner";
 import { useUser } from "@/hooks/use-user";
 import { compressImageToThumbnail } from "@/lib/compress-image";
@@ -27,21 +30,26 @@ export default function ProfilePage() {
   const [blogUrl, setBlogUrl] = useState("");
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [hasFailed, setHasFailed] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadProfile = useCallback(async () => {
     setLoading(true);
+    setHasFailed(false);
     try {
       const res = await fetch("/api/profile");
-      if (res.ok) {
-        const data = await res.json();
-        setDisplayName(data.display_name ?? "");
-        setUsername(data.username ?? "");
-        setAvatarUrl(data.avatar_url);
-        setInstagramHandle(data.instagram_handle ?? "");
-        setYoutubeHandle(data.youtube_handle ?? "");
-        setBlogUrl(data.blog_url ?? "");
-      }
+      if (!res.ok) throw new Error(`Profile request failed: ${res.status}`);
+      const data = await res.json();
+      setDisplayName(data.display_name ?? "");
+      setUsername(data.username ?? "");
+      setAvatarUrl(data.avatar_url);
+      setInstagramHandle(data.instagram_handle ?? "");
+      setYoutubeHandle(data.youtube_handle ?? "");
+      setBlogUrl(data.blog_url ?? "");
+    } catch (error) {
+      // Saving an empty form would wipe the profile, so don't show it
+      console.error(error);
+      setHasFailed(true);
     } finally {
       setLoading(false);
     }
@@ -84,6 +92,7 @@ export default function ProfilePage() {
 
       if (res.ok) {
         toast.success(t("profileUpdated"));
+        clearCachedProfile();
         // Full reload to refresh header profile state (avatar, username, profile link)
         window.location.href = "/";
       } else {
@@ -96,123 +105,90 @@ export default function ProfilePage() {
   }
 
   const previewSrc = avatarPreview ?? avatarUrl;
-  const initials = displayName
-    ? displayName
-        .split(" ")
-        .map((n) => n[0])
-        .join("")
-        .toUpperCase()
-        .slice(0, 2)
-    : "?";
-
-  if (userLoading || loading) {
-    return (
-      <div className="flex items-center justify-center py-24">
-        <div className="h-6 w-6 animate-spin rounded-full border-2 border-muted-foreground border-t-transparent" />
-      </div>
-    );
-  }
+  if (hasFailed) return <LoadError onRetry={() => void loadProfile()} />;
+  if (userLoading || loading) return <PageSpinner />;
 
   return (
     <div className="container py-8 md:py-12">
-    <div className="w-full max-w-sm">
-      <h1 className="mb-8 text-2xl font-bold tracking-tight">{t("title")}</h1>
+      <div className="flex w-full max-w-sm flex-col gap-6">
+        <PageHeader title={t("title")} />
 
-      <div className="flex flex-col items-center gap-8">
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          className="group relative"
-        >
-          <Avatar className="h-24 w-24">
-            {previewSrc && <AvatarImage src={previewSrc} alt="Avatar" />}
-            <AvatarFallback className="text-lg">{initials}</AvatarFallback>
-          </Avatar>
-          <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50 opacity-0 transition-opacity group-hover:opacity-100">
-            <Camera className="h-6 w-6 text-white" />
-          </div>
+        <div className="flex items-center gap-4">
+          <UserAvatar
+            src={previewSrc}
+            name={displayName || username || "?"}
+            size={96}
+          />
+          <Button
+            label={t("changePhoto")}
+            icon={<Camera className="h-4 w-4" />}
+            size="sm"
+            onClick={() => fileInputRef.current?.click()}
+          />
           <input
             ref={fileInputRef}
             type="file"
             accept="image/*"
+            aria-label={t("changePhoto")}
             onChange={handleFileChange}
             className="hidden"
           />
-        </button>
-
-        <div className="w-full space-y-2">
-          <Label htmlFor="display-name">{t("displayName")}</Label>
-          <Input
-            id="display-name"
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            placeholder={t("displayNamePlaceholder")}
-          />
         </div>
 
-        <div className="w-full space-y-2">
-          <Label htmlFor="username">{t("username")}</Label>
-          <Input
-            id="username"
-            value={username}
-            onChange={(e) =>
-              setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))
-            }
-            placeholder={t("usernamePlaceholder")}
-            maxLength={30}
-          />
-          <p className="text-xs text-muted-foreground">
-            {t("usernameHint", { username: username || "..." })}
-          </p>
-        </div>
-
-        <div className="w-full space-y-2">
-          <Label htmlFor="instagram-handle">{t("instagramUrl")}</Label>
-          <Input
-            id="instagram-handle"
-            type="text"
-            value={instagramHandle}
-            onChange={(e) => setInstagramHandle(e.target.value.trim())}
-            placeholder={t("instagramPlaceholder")}
-            maxLength={30}
-          />
-          <p className="text-xs text-muted-foreground">
-            {t("instagramHint", { handle: instagramHandle || "..." })}
-          </p>
-        </div>
-
-        <div className="w-full space-y-2">
-          <Label htmlFor="youtube-handle">{t("youtubeUrl")}</Label>
-          <Input
-            id="youtube-handle"
-            type="text"
-            value={youtubeHandle}
-            onChange={(e) => setYoutubeHandle(e.target.value.trim())}
-            placeholder={t("youtubePlaceholder")}
-            maxLength={30}
-          />
-          <p className="text-xs text-muted-foreground">
-            {t("youtubeHint", { handle: youtubeHandle || "..." })}
-          </p>
-        </div>
-
-        <div className="w-full space-y-2">
-          <Label htmlFor="blog-url">{t("blogUrl")}</Label>
-          <Input
-            id="blog-url"
-            type="url"
-            value={blogUrl}
-            onChange={(e) => setBlogUrl(e.target.value)}
-            placeholder={t("blogPlaceholder")}
-            maxLength={290}
-          />
-        </div>
-
-        <Button onClick={handleSave} disabled={saving} className="w-full">
-          {saving ? tCommon("saving") : tCommon("save")}
-        </Button>
+        <TextInput
+          label={t("displayName")}
+          value={displayName}
+          onChange={setDisplayName}
+          placeholder={t("displayNamePlaceholder")}
+          width="100%"
+        />
+        <TextInput
+          label={t("username")}
+          description={t("usernameHint", { username: username || "..." })}
+          value={username}
+          onChange={(value) =>
+            setUsername(
+              value
+                .toLowerCase()
+                .replace(/[^a-z0-9_]/g, "")
+                .slice(0, 30),
+            )
+          }
+          placeholder={t("usernamePlaceholder")}
+          width="100%"
+        />
+        <TextInput
+          label={t("instagramUrl")}
+          description={t("instagramHint", { handle: instagramHandle || "..." })}
+          value={instagramHandle}
+          onChange={(value) => setInstagramHandle(value.trim().slice(0, 30))}
+          placeholder={t("instagramPlaceholder")}
+          width="100%"
+        />
+        <TextInput
+          label={t("youtubeUrl")}
+          description={t("youtubeHint", { handle: youtubeHandle || "..." })}
+          value={youtubeHandle}
+          onChange={(value) => setYoutubeHandle(value.trim().slice(0, 30))}
+          placeholder={t("youtubePlaceholder")}
+          width="100%"
+        />
+        <TextInput
+          label={t("blogUrl")}
+          type="url"
+          value={blogUrl}
+          onChange={(value) => setBlogUrl(value.slice(0, 290))}
+          placeholder={t("blogPlaceholder")}
+          width="100%"
+        />
+        <Button
+          label={saving ? tCommon("saving") : tCommon("save")}
+          variant="primary"
+          width="100%"
+          isLoading={saving}
+          onClick={() => void handleSave()}
+        />
       </div>
-    </div>
     </div>
   );
 }

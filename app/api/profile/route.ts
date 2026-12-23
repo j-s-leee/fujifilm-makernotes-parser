@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { DeleteObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { createClient } from "@/lib/supabase/server";
 import { r2, R2_BUCKET } from "@/lib/r2";
-import { revalidateOnProfileUpdated } from "@/lib/actions/revalidate";
+import { revalidateHome, revalidateProfile } from "@/lib/revalidate";
 
 const PROFILE_COLUMNS =
   "display_name, username, avatar_path, agreed_to_terms_at, instagram_url, youtube_url, blog_url";
@@ -154,11 +154,16 @@ export async function PUT(request: NextRequest) {
   }
 
   const updateData: Record<string, unknown> = {
-    display_name: displayName,
     updated_at: new Date().toISOString(),
   };
 
-  if (username !== undefined) {
+  // Only touch submitted fields: accepting the terms sends nothing else, and
+  // must not wipe the rest of the profile.
+  if (formData.has("display_name")) {
+    updateData.display_name = displayName;
+  }
+
+  if (formData.has("username")) {
     // Validate: lowercase, alphanumeric + underscore, 3-30 chars, not numeric-only, not UUID format
     const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
     if (
@@ -190,7 +195,7 @@ export async function PUT(request: NextRequest) {
       { status: 400 },
     );
   }
-  updateData.instagram_url = instagramParsed.value;
+  if (formData.has("instagram_handle")) updateData.instagram_url = instagramParsed.value;
 
   const youtubeParsed = parseYoutubeHandle(formData.get("youtube_handle") as string | null);
   if ("error" in youtubeParsed) {
@@ -199,7 +204,7 @@ export async function PUT(request: NextRequest) {
       { status: 400 },
     );
   }
-  updateData.youtube_url = youtubeParsed.value;
+  if (formData.has("youtube_handle")) updateData.youtube_url = youtubeParsed.value;
 
   const blogParsed = parseSnsUrl(formData.get("blog_url") as string | null);
   if ("error" in blogParsed) {
@@ -208,7 +213,7 @@ export async function PUT(request: NextRequest) {
       { status: 400 },
     );
   }
-  updateData.blog_url = blogParsed.value;
+  if (formData.has("blog_url")) updateData.blog_url = blogParsed.value;
 
   const { data: profile, error } = await supabase
     .from("profiles")
@@ -234,12 +239,8 @@ export async function PUT(request: NextRequest) {
   const avatarUrl = resolveAvatarUrl(profile?.avatar_path, oauthAvatarUrl);
 
   // Revalidate cached pages that show this user's profile data
-  const oldUsername = currentProfile?.username ?? null;
-  revalidateOnProfileUpdated({
-    userId: user.id,
-    username: profile?.username ?? null,
-    oldUsername: oldUsername !== (profile?.username ?? null) ? oldUsername : null,
-  });
+  revalidateProfile(user.id, profile?.username, currentProfile?.username);
+  revalidateHome();
 
   return NextResponse.json({
     display_name: profile?.display_name ?? null,

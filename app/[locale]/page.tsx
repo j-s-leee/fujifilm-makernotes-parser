@@ -3,6 +3,9 @@ import { createStaticClient } from "@/lib/supabase/server";
 import { TrendingGrid } from "@/components/trending-grid";
 import { TrendingSection } from "@/components/trending-section";
 import { HeroSection } from "@/components/hero-section";
+import { GALLERY_SELECT } from "@/lib/queries";
+import { unwrap } from "@/lib/supabase/unwrap";
+import type { GalleryRecipe } from "@/components/gallery-card";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 export const revalidate = 43200; // 12 hours — trending updates are not time-critical
@@ -16,8 +19,11 @@ export default async function Home({ params }: Props) {
 
   const supabase = createStaticClient();
 
-  const { data: recipes } = await supabase
-    .rpc("get_trending_recipes", { p_limit: 24 });
+  const recipes = unwrap(
+    await supabase
+      .rpc("get_trending_recipes", { p_limit: 24 })
+      .select(GALLERY_SELECT),
+  ) as GalleryRecipe[] | null;
 
   return (
     <div className="container py-12 md:py-20">

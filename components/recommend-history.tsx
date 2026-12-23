@@ -3,16 +3,19 @@
 import { useState } from "react";
 import { ChevronDown, ImageIcon, MessageSquareText, Search } from "lucide-react";
 import Image from "next/image";
-import { Link } from "@/i18n/navigation";
+import { AppLink } from "@/components/app-link";
+import { PageHeader } from "@/components/page-header";
+import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useTranslations } from "next-intl";
 
-interface TextItem {
+export interface TextItem {
   id: number;
   queryText: string;
   createdAt: string;
 }
 
-interface ImageItem {
+export interface ImageItem {
   id: number;
   imagePath: string;
   imageWidth: number | null;
@@ -56,19 +59,15 @@ export function RecommendHistory({ textItems, imageItems }: RecommendHistoryProp
   return (
     <div className="container py-8 md:py-12">
       <div className="flex flex-col gap-8">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">
-            {t("historyTitle")}
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            {t("historySubtitle")}
-          </p>
-        </div>
+        <PageHeader title={t("historyTitle")} subtitle={t("historySubtitle")} />
 
         {!hasItems && (
-          <p className="text-center text-sm text-muted-foreground py-20">
-            {t("historyEmpty")}
-          </p>
+          <EmptyState
+            title={t("historyEmpty")}
+            icon={<Search className="h-8 w-8" />}
+            headingLevel={2}
+            actions={<Button label={t("title")} href="/recommend" />}
+          />
         )}
 
         {hasItems && (
@@ -87,7 +86,7 @@ export function RecommendHistory({ textItems, imageItems }: RecommendHistoryProp
                 </div>
                 <div className="flex flex-col gap-2">
                   {visibleTextItems.map((item) => (
-                    <Link
+                    <AppLink
                       key={item.id}
                       href={`/recommend/history/${item.id}`}
                       className="group flex items-center justify-between gap-4 rounded-lg border border-border px-4 py-3 transition-colors hover:bg-muted"
@@ -99,19 +98,26 @@ export function RecommendHistory({ textItems, imageItems }: RecommendHistoryProp
                       <span className="shrink-0 text-xs text-muted-foreground">
                         {relativeDate(item.createdAt)}
                       </span>
-                    </Link>
+                    </AppLink>
                   ))}
                 </div>
                 {hasMoreText && (
-                  <button
+                  <Button
+                    label={
+                      textExpanded
+                        ? t("showLess")
+                        : t("viewAllSearches", { count: textItems.length })
+                    }
+                    endContent={
+                      <ChevronDown
+                        className={`h-3 w-3 transition-transform ${textExpanded ? "rotate-180" : ""}`}
+                      />
+                    }
+                    size="sm"
+                    width="100%"
+                    aria-expanded={textExpanded}
                     onClick={() => setTextExpanded(!textExpanded)}
-                    className="flex items-center justify-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                  >
-                    {textExpanded ? t("showLess") : t("viewAllSearches", { count: textItems.length })}
-                    <ChevronDown
-                      className={`h-3 w-3 transition-transform ${textExpanded ? "rotate-180" : ""}`}
-                    />
-                  </button>
+                  />
                 )}
               </section>
             )}
@@ -130,7 +136,7 @@ export function RecommendHistory({ textItems, imageItems }: RecommendHistoryProp
                 </div>
                 <div className="columns-2 gap-3 lg:columns-3 [&>*]:mb-3 [&>*]:break-inside-avoid">
                   {imageItems.map((item) => (
-                    <Link
+                    <AppLink
                       key={item.id}
                       href={`/recommend/history/${item.id}`}
                       className="group relative block overflow-hidden rounded-lg bg-muted"
@@ -155,7 +161,7 @@ export function RecommendHistory({ textItems, imageItems }: RecommendHistoryProp
                           {relativeDate(item.createdAt)}
                         </span>
                       </div>
-                    </Link>
+                    </AppLink>
                   ))}
                 </div>
               </section>

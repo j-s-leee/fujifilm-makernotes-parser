@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { Link } from "@/i18n/navigation";
+import { AppLink } from "@/components/app-link";
 import { Lock } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -25,7 +25,7 @@ export function CollectionCard({
   const t = useTranslations("collections");
 
   return (
-    <Link
+    <AppLink
       href={`/collections/${collection.id}`}
       className="group block overflow-hidden rounded-xl border border-border bg-card transition-colors hover:border-foreground/20"
     >
@@ -97,6 +97,6 @@ export function CollectionCard({
           )}
         </div>
       </div>
-    </Link>
+    </AppLink>
   );
 }

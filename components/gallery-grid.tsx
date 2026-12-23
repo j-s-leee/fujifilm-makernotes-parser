@@ -2,15 +2,12 @@
 
 import { Fragment, useState, useEffect, useRef, useCallback } from "react";
 import { Loader2 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { loadSupabase } from "@/lib/supabase/lazy";
+import { fetchGalleryPage, fetchRecipesByIds, GALLERY_PAGE_SIZE } from "@/lib/gallery-query";
 import { useUserInteractions } from "@/contexts/user-interactions-context";
-import { SENSOR_GENERATIONS, type SensorGeneration } from "@/fujifilm/cameras";
-import { GALLERY_SELECT } from "@/lib/queries";
 import { GalleryCard, type GalleryRecipe } from "@/components/gallery-card";
 import { FeedAdCard, feedAdsEnabled } from "@/components/feed-ad-card";
 import { FEED_AD_INTERVAL } from "@/lib/adsense";
-
-const PAGE_SIZE = 24;
 
 interface GalleryGridProps {
   initialRecipes: GalleryRecipe[];
@@ -18,7 +15,12 @@ interface GalleryGridProps {
   sort?: string;
   sensor?: string;
   camera?: string;
+  lens?: string;
   userId?: string;
+  /**
+   * Fixed, ordered list to page through (saved recipes, collections, search
+   * results). initialRecipes must hold its first page.
+   */
   recipeIds?: number[];
   /** Insert an ad card after every N recipes. 0 disables ads. */
   adInterval?: number;
@@ -30,13 +32,18 @@ export function GalleryGrid({
   sort,
   sensor,
   camera,
+  lens,
   userId,
   recipeIds,
   adInterval = FEED_AD_INTERVAL,
 }: GalleryGridProps) {
   const [recipes, setRecipes] = useState<GalleryRecipe[]>(initialRecipes);
   const [loading, setLoading] = useState(false);
-  const [hasMore, setHasMore] = useState(initialRecipes.length >= PAGE_SIZE);
+  const startsWithMore = recipeIds
+    ? recipeIds.length > GALLERY_PAGE_SIZE
+    : initialRecipes.length >= GALLERY_PAGE_SIZE;
+  const [hasMore, setHasMore] = useState(startsWithMore);
+  const idOffsetRef = useRef(GALLERY_PAGE_SIZE);
   const cursorRef = useRef<GalleryRecipe | null>(
     initialRecipes.length > 0
       ? initialRecipes[initialRecipes.length - 1]
@@ -48,76 +55,55 @@ export function GalleryGrid({
   // Reset when filters change
   useEffect(() => {
     setRecipes(initialRecipes);
-    setHasMore(initialRecipes.length >= PAGE_SIZE);
+    setHasMore(startsWithMore);
+    idOffsetRef.current = GALLERY_PAGE_SIZE;
     cursorRef.current =
       initialRecipes.length > 0
         ? initialRecipes[initialRecipes.length - 1]
         : null;
     mergeLikeCounts(initialRecipes);
-  }, [initialRecipes, mergeLikeCounts]);
+  }, [initialRecipes, startsWithMore, mergeLikeCounts]);
 
   const fetchMore = useCallback(async () => {
     if (loading || !hasMore) return;
-    const cursor = cursorRef.current;
-    if (!cursor) return;
     setLoading(true);
 
-    const supabase = createClient();
-    let query = supabase.from("recipes_with_stats").select(GALLERY_SELECT);
+    try {
+      const supabase = await loadSupabase();
+      let newRecipes: GalleryRecipe[];
 
-    if (simulation) {
-      query = query.eq("simulation", simulation);
-    }
+      if (recipeIds) {
+        const offset = idOffsetRef.current;
+        newRecipes = await fetchRecipesByIds(
+          supabase,
+          recipeIds.slice(offset, offset + GALLERY_PAGE_SIZE),
+        );
+        idOffsetRef.current = offset + GALLERY_PAGE_SIZE;
+        setHasMore(idOffsetRef.current < recipeIds.length);
+      } else {
+        const cursor = cursorRef.current;
+        if (!cursor) return;
+        newRecipes = await fetchGalleryPage(
+          supabase,
+          { simulation, sort, sensor, camera, lens, userId },
+          cursor,
+        );
+        setHasMore(newRecipes.length >= GALLERY_PAGE_SIZE);
+        cursorRef.current = newRecipes[newRecipes.length - 1] ?? cursor;
+      }
 
-    if (sensor && SENSOR_GENERATIONS.includes(sensor as SensorGeneration)) {
-      query = query.eq("sensor_generation", sensor);
-    }
-
-    if (camera) {
-      query = query.eq("camera_model", camera);
-    }
-
-    if (userId) {
-      query = query.eq("user_id", userId);
-    }
-
-    if (recipeIds) {
-      query = query.in("id", recipeIds);
-    }
-
-    // Cursor-based pagination
-    if (sort === "popular") {
-      query = query
-        .or(
-          `like_count.lt.${cursor.like_count},and(like_count.eq.${cursor.like_count},id.lt.${cursor.id})`,
-        )
-        .order("like_count", { ascending: false })
-        .order("id", { ascending: false });
-    } else {
-      query = query
-        .or(
-          `created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`,
-        )
-        .order("created_at", { ascending: false })
-        .order("id", { ascending: false });
-    }
-
-    query = query.limit(PAGE_SIZE);
-
-    const { data } = await query;
-    const newRecipes = (data ?? []) as GalleryRecipe[];
-
-    if (newRecipes.length < PAGE_SIZE) {
+      setRecipes((prev) => {
+        // A cached first page can overlap with live results
+        const seen = new Set(prev.map((r) => r.id));
+        return [...prev, ...newRecipes.filter((r) => !seen.has(r.id))];
+      });
+      mergeLikeCounts(newRecipes);
+    } catch (error) {
+      console.error("Failed to load more recipes:", error);
       setHasMore(false);
+    } finally {
+      setLoading(false);
     }
-
-    if (newRecipes.length > 0) {
-      cursorRef.current = newRecipes[newRecipes.length - 1];
-    }
-
-    setRecipes((prev) => [...prev, ...newRecipes]);
-    mergeLikeCounts(newRecipes);
-    setLoading(false);
   }, [
     loading,
     hasMore,
@@ -125,6 +111,7 @@ export function GalleryGrid({
     sort,
     sensor,
     camera,
+    lens,
     userId,
     recipeIds,
     mergeLikeCounts,

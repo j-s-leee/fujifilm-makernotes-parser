@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/client";
 import { computeRecipeHash } from "@/lib/recipe-hash";
-import { generateRecipeSlug } from "@/lib/slug";
+import { buildRecipeSlugId, generateRecipeSlug } from "@/lib/slug";
+import { revalidateOnRecipeCreated } from "@/lib/actions/revalidate";
 import type { FujifilmRecipe } from "@/fujifilm/recipe";
 import type { FujifilmSimulation } from "@/fujifilm/simulation";
 
@@ -11,7 +12,7 @@ export async function shareRecipe(
   cameraModel?: string | null,
   lensModel?: string | null,
   extraThumbnails?: { blob: Blob; contentType: string; extension: string }[],
-): Promise<{ success: true; recipeId: number } | { success: false; error: string }> {
+): Promise<{ success: true; recipeId: number; slugId: string } | { success: false; error: string }> {
   const supabase = createClient();
 
   const {
@@ -162,5 +163,12 @@ export async function shareRecipe(
     }
   }
 
-  return { success: true, recipeId: inserted.id };
+  // Refresh cached lists in the background; the upload itself is already done
+  revalidateOnRecipeCreated(inserted.id).catch(() => {});
+
+  return {
+    success: true,
+    recipeId: inserted.id,
+    slugId: buildRecipeSlugId(slug, inserted.id),
+  };
 }

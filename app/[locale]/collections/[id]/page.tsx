@@ -1,37 +1,44 @@
+import { cache } from "react";
 import type { Metadata } from "next";
-import { createClient } from "@/lib/supabase/server";
-import { createStaticClient } from "@/lib/supabase/server";
 import { notFound } from "next/navigation";
-import { CollectionHeader } from "@/components/collection-header";
-import { GalleryGrid } from "@/components/gallery-grid";
-import { GALLERY_SELECT } from "@/lib/queries";
-import type { GalleryRecipe } from "@/components/gallery-card";
-import { getTranslations, setRequestLocale } from "next-intl/server";
+import { setRequestLocale } from "next-intl/server";
+import { CollectionView } from "@/components/collection-view";
+import { fetchCollectionDetail } from "@/lib/collection-query";
+import { createStaticClient } from "@/lib/supabase/server";
 
 interface CollectionPageProps {
   params: Promise<{ id: string; locale: string }>;
 }
 
+// Changes to a collection revalidate its page on demand
+export const revalidate = 86400;
+
+// Required for ISR on a dynamic segment: rendered on first visit, then cached
+export function generateStaticParams() {
+  return [];
+}
+
+// Reads as an anonymous visitor, so a private collection never enters the cache
+const getPublicCollection = cache((id: number) =>
+  fetchCollectionDetail(createStaticClient(), id),
+);
+
+function parseId(id: string): number | null {
+  return /^[1-9]\d{0,14}$/.test(id) ? Number(id) : null;
+}
+
 export async function generateMetadata({
   params,
 }: CollectionPageProps): Promise<Metadata> {
-  const { id } = await params;
-  const collectionId = parseInt(id, 10);
-  if (isNaN(collectionId)) return {};
+  const collectionId = parseId((await params).id);
+  if (!collectionId) return {};
 
-  const supabase = createStaticClient();
-  const { data: collection } = await supabase
-    .from("collections")
-    .select("name, description, item_count")
-    .eq("id", collectionId)
-    .single();
-
-  if (!collection) return {};
+  const collection = await getPublicCollection(collectionId);
+  if (!collection) return { robots: { index: false } };
 
   const title = collection.name;
   const description =
-    collection.description || `${collection.item_count ?? 0} recipes`;
-
+    collection.description || `${collection.item_count} recipes`;
   return {
     title,
     description,
@@ -43,75 +50,13 @@ export async function generateMetadata({
 export default async function CollectionPage({ params }: CollectionPageProps) {
   const { id, locale } = await params;
   setRequestLocale(locale);
-  const t = await getTranslations({ locale, namespace: "collections" });
-  const collectionId = parseInt(id, 10);
-  if (isNaN(collectionId)) notFound();
-
-  const supabase = await createClient();
-
-  // Fetch collection with owner profile info
-  const { data: collection } = await supabase
-    .from("collections")
-    .select(`
-      id, user_id, name, description, is_public, item_count, created_at, updated_at
-    `)
-    .eq("id", collectionId)
-    .single();
-
-  if (!collection) notFound();
-
-  // Fetch owner profile
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("display_name, username")
-    .eq("id", collection.user_id)
-    .single();
-
-  // Fetch collection items -> recipe IDs, then fetch recipes
-  const { data: items } = await supabase
-    .from("collection_items")
-    .select("recipe_id")
-    .eq("collection_id", collectionId)
-    .order("created_at", { ascending: false })
-    .limit(24);
-
-  const recipeIds = (items ?? []).map((i) => i.recipe_id);
-
-  let recipes: GalleryRecipe[] = [];
-  if (recipeIds.length > 0) {
-    const { data } = await supabase
-      .from("recipes_with_stats")
-      .select(GALLERY_SELECT)
-      .in("id", recipeIds);
-    // Sort by the order from collection_items (newest added first)
-    const recipeMap = new Map((data ?? []).map((r) => [r.id, r]));
-    recipes = recipeIds
-      .map((id) => recipeMap.get(id))
-      .filter(Boolean) as GalleryRecipe[];
-  }
-
-  const collectionWithProfile = {
-    ...collection,
-    user_display_name: profile?.display_name ?? null,
-    user_username: profile?.username ?? null,
-  };
+  const collectionId = parseId(id);
+  if (!collectionId) notFound();
 
   return (
-    <div className="container py-8 md:py-12">
-      <div className="flex flex-col gap-8">
-        <CollectionHeader collection={collectionWithProfile} />
-
-        {recipes.length > 0 ? (
-          <GalleryGrid
-            initialRecipes={recipes}
-            recipeIds={recipeIds}
-          />
-        ) : (
-          <p className="py-20 text-center text-sm text-muted-foreground">
-            {t("emptyDetail")}
-          </p>
-        )}
-      </div>
-    </div>
+    <CollectionView
+      id={collectionId}
+      publicCollection={await getPublicCollection(collectionId)}
+    />
   );
 }

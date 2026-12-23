@@ -1,21 +1,26 @@
 "use client";
 
-import { usePathname, useRouter } from "@/i18n/navigation";
 import { useLocale } from "next-intl";
-import { Button } from "@/components/ui/button";
+import { Button } from "@astryxdesign/core/Button";
+import { usePathname, useRouter } from "@/i18n/navigation";
 
 export function LocaleSwitcher() {
   const pathname = usePathname();
   const router = useRouter();
   const locale = useLocale();
 
-  function handleSwitch() {
-    const nextLocale = locale === "en" ? "ko" : "en";
-    router.replace(pathname, { locale: nextLocale });
-  }
-
   return (
-    <Button variant="ghost" size="sm" onClick={handleSwitch} className="text-xs">
+    <Button
+      label={locale === "en" ? "한국어" : "English"}
+      variant="ghost"
+      size="sm"
+      onClick={() => {
+        // Keep filters in the URL when switching language
+        router.replace(`${pathname}${window.location.search}`, {
+          locale: locale === "en" ? "ko" : "en",
+        });
+      }}
+    >
       {locale === "en" ? "한" : "EN"}
     </Button>
   );

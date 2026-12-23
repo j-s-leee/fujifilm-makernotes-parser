@@ -21,7 +21,8 @@
     "addToCollection": "Add to collection",
     "moreOptions": "More options",
     "copyRecipe": "Copy recipe",
-    "uploadRecipe": "Upload recipe"
+    "uploadRecipe": "Upload recipe",
+    "linkCopied": "Link copied to clipboard."
   },
   "metadata": {
     "siteTitle": "film-simulation.site",
@@ -41,7 +42,7 @@
     "guide": "Guides"
   },
   "footer": {
-    "copyright": "\u00a9 {year} film-simulation.site",
+    "copyright": "© {year} film-simulation.site",
     "privacy": "Privacy",
     "terms": "Terms",
     "contact": "Contact",
@@ -119,21 +120,18 @@
       "extractTab": "Extract",
       "imageSearchTab": "Image Search",
       "textSearchTab": "Text Search",
-
       "extractTitle": "Extract Recipe from Photo",
       "extractDescription": "Upload a Fujifilm photo and automatically read the film simulation settings from its metadata.",
       "extractStep1": "Upload a JPEG or RAF file from your Fujifilm camera",
       "extractStep2": "Camera model, lens, and all recipe settings are detected automatically",
       "extractStep3": "Review the extracted recipe and share it with the community",
       "extractCta": "Learn more about extraction",
-
       "imageSearchTitle": "Find Recipes by Image",
       "imageSearchDescription": "Upload any photo — from any camera — and AI finds recipes with a similar look and color tone.",
       "imageSearchStep1": "Upload any photo (not just Fujifilm — phone photos work too)",
       "imageSearchStep2": "AI analyzes the color tone, contrast, and mood of your photo",
       "imageSearchStep3": "Get a ranked list of recipes that produce a similar look",
       "imageSearchCta": "Try image search",
-
       "textSearchTitle": "Describe the Look You Want",
       "textSearchDescription": "Type a description like \"warm sunset\" or \"moody street\" and discover matching recipes.",
       "textSearchStep1": "Describe the aesthetic you want in any language",
@@ -148,7 +146,11 @@
   "recipes": {
     "title": "Recipes",
     "metaDescription": "Browse Fujifilm film simulation recipes",
-    "empty": "No recipes found. Try a different filter or be the first to share!"
+    "empty": "Try a different filter or be the first to share!",
+    "loadFailed": "Couldn't load the recipes.",
+    "retry": "Try again",
+    "emptyTitle": "No recipes found",
+    "clearFilters": "Clear filters"
   },
   "recipeDetail": {
     "deletedTitle": "This recipe has been deleted",
@@ -182,7 +184,8 @@
     "copied": "Copied!",
     "highlight": "Highlight",
     "shadow": "Shadow",
-    "wbShift": "WB Shift"
+    "wbShift": "WB Shift",
+    "copyFailed": "Couldn't copy the recipe."
   },
   "recipeBrowse": {
     "simulationSubtitle": "Film simulation recipes using {name}",
@@ -226,7 +229,10 @@
     "sensor": "Sensor",
     "camera": "Camera",
     "film": "Film",
-    "all": "All"
+    "all": "All",
+    "search": "Search",
+    "sort": "Sort by",
+    "clearAll": "Clear all"
   },
   "recommend": {
     "title": "Recipe Recommendations",
@@ -277,7 +283,10 @@
     "hoursAgo": "{count}h ago",
     "daysAgo": "{count}d ago",
     "weeksAgo": "{count}w ago",
-    "monthsAgo": "{count}mo ago"
+    "monthsAgo": "{count}mo ago",
+    "searchFailed": "The search failed. Please try again.",
+    "removePhoto": "Remove photo",
+    "searchLabel": "Describe the look"
   },
   "profile": {
     "title": "Edit Profile",
@@ -296,7 +305,8 @@
     "blogPlaceholder": "https://yourblog.com",
     "instagramHint": "instagram.com/{handle}",
     "youtubeHint": "youtube.com/@{handle}",
-    "invalidUrl": "Must be a valid URL starting with http:// or https://"
+    "invalidUrl": "Must be a valid URL starting with http:// or https://",
+    "changePhoto": "Change photo"
   },
   "bookmarks": {
     "title": "Bookmarks",
@@ -341,7 +351,10 @@
     "updateFailed": "Failed to update collection.",
     "addedTo": "Added to {name}",
     "removedFrom": "Removed from {name}",
-    "toggleError": "Something went wrong. Please try again."
+    "toggleError": "Something went wrong. Please try again.",
+    "deleteTitle": "Delete this collection?",
+    "deleteDescription": "The recipes in it are not deleted. This can't be undone.",
+    "publicDescription": "Anyone can see a public collection."
   },
   "userProfile": {
     "joined": "Joined {date}",
@@ -412,7 +425,8 @@
     "toggleTheme": "Toggle theme",
     "light": "Light",
     "dark": "Dark",
-    "system": "System"
+    "system": "System",
+    "toggleMenu": "Toggle menu"
   },
   "changelog": {
     "title": "Changelog",

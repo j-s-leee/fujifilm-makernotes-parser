@@ -1,19 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2 } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui/dialog";
-import { Drawer, DrawerContent } from "@/components/ui/drawer";
-import { useMediaQuery } from "@/hooks/use-media-query";
-import { Button } from "./ui/button";
 import { useTranslations } from "next-intl";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { HStack } from "@astryxdesign/core/HStack";
+import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
+import { TextArea } from "@astryxdesign/core/TextArea";
+import { AppDialog } from "@/components/app-dialog";
 
 const REASON_KEYS = [
   { value: "inappropriate", key: "reasonInappropriate" },
@@ -37,7 +31,6 @@ export function ReportRecipeDialog({
   const [detail, setDetail] = useState("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<"success" | "duplicate" | null>(null);
-  const isDesktop = useMediaQuery("(min-width: 640px)");
   const t = useTranslations("dialogs");
   const tCommon = useTranslations("common");
 
@@ -74,85 +67,58 @@ export function ReportRecipeDialog({
     }
   };
 
-  const content = (
-    <div className="flex flex-col gap-4">
-      <DialogHeader className="gap-2 pb-4">
-        <DialogTitle>{t("reportTitle")}</DialogTitle>
-        <DialogDescription>
-          {t("reportDescription")}
-        </DialogDescription>
-      </DialogHeader>
-
+  return (
+    <AppDialog
+      open={open}
+      onOpenChange={handleOpenChange}
+      title={t("reportTitle")}
+      subtitle={t("reportDescription")}
+      purpose="form"
+    >
       {result ? (
-        <div className="py-4 text-center text-sm">
-          {result === "success"
-            ? t("reportSuccess")
-            : t("reportDuplicate")}
-        </div>
+        <Banner
+          status={result === "success" ? "success" : "info"}
+          title={
+            result === "success" ? t("reportSuccess") : t("reportDuplicate")
+          }
+        />
       ) : (
         <>
-          <div className="flex flex-col gap-2">
+          <RadioList
+            label={t("reportDescription")}
+            isLabelHidden
+            value={reason}
+            onChange={setReason}
+          >
             {REASON_KEYS.map((r) => (
-              <label
-                key={r.value}
-                className="flex cursor-pointer items-center gap-3 rounded-lg border border-border px-3 py-2.5 transition-colors hover:bg-muted has-[:checked]:border-primary has-[:checked]:bg-primary/5"
-              >
-                <input
-                  type="radio"
-                  name="reason"
-                  value={r.value}
-                  checked={reason === r.value}
-                  onChange={(e) => setReason(e.target.value)}
-                  className="accent-primary"
-                />
-                <span className="text-sm">{t(r.key)}</span>
-              </label>
+              <RadioListItem key={r.value} value={r.value} label={t(r.key)} />
             ))}
-            {reason === "other" && (
-              <textarea
-                value={detail}
-                onChange={(e) => setDetail(e.target.value)}
-                placeholder={t("detailPlaceholder")}
-                rows={3}
-                className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-              />
-            )}
-          </div>
-          <DialogFooter className="gap-2 sm:gap-0">
+          </RadioList>
+          {reason === "other" && (
+            <TextArea
+              label={t("detailPlaceholder")}
+              isLabelHidden
+              value={detail}
+              onChange={setDetail}
+              placeholder={t("detailPlaceholder")}
+            />
+          )}
+          <HStack gap={2} justify="end">
             <Button
+              label={tCommon("cancel")}
               onClick={() => handleOpenChange(false)}
-              disabled={loading}
-              variant="outline"
-            >
-              {tCommon("cancel")}
-            </Button>
+              isDisabled={loading}
+            />
             <Button
-              onClick={handleSubmit}
-              disabled={loading || !reason}
+              label={tCommon("report")}
               variant="destructive"
-            >
-              {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-              {tCommon("report")}
-            </Button>
-          </DialogFooter>
+              onClick={() => void handleSubmit()}
+              isDisabled={!reason}
+              isLoading={loading}
+            />
+          </HStack>
         </>
       )}
-    </div>
-  );
-
-  if (isDesktop) {
-    return (
-      <Dialog open={open} onOpenChange={handleOpenChange}>
-        <DialogContent className="max-w-sm">{content}</DialogContent>
-      </Dialog>
-    );
-  }
-
-  return (
-    <Drawer open={open} onOpenChange={handleOpenChange}>
-      <DrawerContent>
-        <div className="p-4 pb-8">{content}</div>
-      </DrawerContent>
-    </Drawer>
+    </AppDialog>
   );
 }

@@ -6,11 +6,19 @@ import { UserProfileHeader } from "@/components/user-profile-header";
 import { GalleryGrid } from "@/components/gallery-grid";
 import { CollectionCard } from "@/components/collection-card";
 import { GALLERY_SELECT } from "@/lib/queries";
-import { getThumbnailUrl } from "@/lib/get-thumbnail-url";
+import { getAvatarUrl } from "@/lib/avatar";
+import { fetchCollectionCovers } from "@/lib/collection-covers";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { getAlternates } from "@/lib/seo";
+import { unwrap } from "@/lib/supabase/unwrap";
 
-export const revalidate = 3600; // 1 hour — profile content changes infrequently
+// Profile, recipe and collection changes revalidate on demand
+export const revalidate = 86400;
+
+// Required for ISR on a dynamic segment: rendered on first visit, then cached
+export function generateStaticParams() {
+  return [];
+}
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -18,22 +26,21 @@ const UUID_REGEX =
 const getProfile = cache(async (identifier: string) => {
   const supabase = createStaticClient();
   const isUuid = UUID_REGEX.test(identifier);
-  const { data } = await supabase
+  const result = await supabase
     .from("profiles")
     .select(
       "id, display_name, username, avatar_path, created_at, instagram_url, youtube_url, blog_url",
     )
     .eq(isUuid ? "id" : "username", identifier)
-    .single();
-  return data;
+    .maybeSingle();
+  return unwrap(result);
 });
 
 const getUserStats = cache(async (userId: string) => {
   const supabase = createStaticClient();
-  const { data } = await supabase.rpc("get_user_stats", {
-    p_user_id: userId,
-  });
-  const row = data?.[0];
+  const row = unwrap(
+    await supabase.rpc("get_user_stats", { p_user_id: userId }),
+  )?.[0];
   return {
     recipeCount: Number(row?.recipe_count ?? 0),
     totalLikes: Number(row?.total_likes ?? 0),
@@ -59,10 +66,7 @@ export async function generateMetadata({
     ? `${displayName} (@${profile.username})`
     : displayName;
 
-  const r2PublicUrl = process.env.NEXT_PUBLIC_R2_PUBLIC_URL ?? "";
-  const image = profile.avatar_path
-    ? `${r2PublicUrl}/${profile.avatar_path}`
-    : undefined;
+  const image = getAvatarUrl(profile.avatar_path);
 
   const stats = await getUserStats(profile.id);
   const description = `${stats.recipeCount} recipes shared on film-simulation.site`;
@@ -96,7 +100,7 @@ export default async function UserProfilePage({ params }: UserProfilePageProps) 
 
   const supabase = createStaticClient();
 
-  const [userStats, { data: recipes }, { data: collections }] =
+  const [userStats, recipesResult, collectionsResult] =
     await Promise.all([
       getUserStats(profile.id),
       supabase
@@ -115,56 +119,15 @@ export default async function UserProfilePage({ params }: UserProfilePageProps) 
         .limit(12),
     ]);
 
-  const r2PublicUrl = process.env.NEXT_PUBLIC_R2_PUBLIC_URL ?? "";
-  const avatarUrl = profile.avatar_path
-    ? `${r2PublicUrl}/${profile.avatar_path}`
-    : null;
+  const avatarUrl = getAvatarUrl(profile.avatar_path);
 
-  const typedRecipes = (recipes ?? []) as Parameters<typeof GalleryGrid>[0]["initialRecipes"];
+  const typedRecipes = (unwrap(recipesResult) ?? []) as Parameters<typeof GalleryGrid>[0]["initialRecipes"];
 
-  const typedCollections = collections ?? [];
-  const collectionCovers: Map<number, string[]> = new Map();
-
-  if (typedCollections.length > 0) {
-    const collectionIds = typedCollections.map((c) => c.id);
-    const { data: coverItems } = await supabase
-      .from("collection_items")
-      .select("collection_id, recipe_id")
-      .in("collection_id", collectionIds)
-      .order("created_at", { ascending: false })
-      .limit(collectionIds.length * 4);
-
-    if (coverItems && coverItems.length > 0) {
-      const grouped = new Map<number, number[]>();
-      for (const item of coverItems) {
-        const list = grouped.get(item.collection_id) ?? [];
-        if (list.length < 4) list.push(item.recipe_id);
-        grouped.set(item.collection_id, list);
-      }
-
-      const allRecipeIds = [...new Set(coverItems.map((i) => i.recipe_id))];
-      const { data: thumbs } = await supabase
-        .from("recipes")
-        .select("id, thumbnail_path, thumbnail_width")
-        .in("id", allRecipeIds);
-
-      const thumbMap = new Map(
-        (thumbs ?? []).map((t) => [
-          t.id,
-          t.thumbnail_width
-            ? t.thumbnail_path
-            : getThumbnailUrl(t.thumbnail_path),
-        ]),
-      );
-
-      for (const [cid, rids] of grouped) {
-        collectionCovers.set(
-          cid,
-          rids.map((rid) => thumbMap.get(rid)).filter(Boolean) as string[],
-        );
-      }
-    }
-  }
+  const typedCollections = unwrap(collectionsResult) ?? [];
+  const collectionCovers = await fetchCollectionCovers(
+    supabase,
+    typedCollections.map((c) => c.id),
+  );
 
   return (
     <div className="container py-8 md:py-12">

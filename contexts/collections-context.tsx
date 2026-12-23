@@ -9,7 +9,8 @@ import {
   useState,
 } from "react";
 import { useUser } from "@/hooks/use-user";
-import { createClient } from "@/lib/supabase/client";
+import { loadSupabase } from "@/lib/supabase/lazy";
+import { revalidateOnCollectionChanged } from "@/lib/actions/revalidate";
 import { toast } from "sonner";
 
 export interface Collection {
@@ -57,7 +58,7 @@ export function CollectionsProvider({
 
   const fetchCollections = useCallback(async () => {
     if (!user) return;
-    const supabase = createClient();
+    const supabase = await loadSupabase();
     const { data, error } = await supabase
       .from("collections")
       .select("id, name, description, is_public, item_count, created_at, updated_at")
@@ -111,7 +112,7 @@ export function CollectionsProvider({
       isPublic: boolean = true,
     ): Promise<Collection | null> => {
       if (!user) return null;
-      const supabase = createClient();
+      const supabase = await loadSupabase();
       const { data, error } = await supabase
         .from("collections")
         .insert({
@@ -129,6 +130,7 @@ export function CollectionsProvider({
       }
 
       setCollections((prev) => [data, ...prev]);
+      if (data.is_public) revalidateOnCollectionChanged(data.id).catch(() => {});
       return data;
     },
     [user],
@@ -137,7 +139,7 @@ export function CollectionsProvider({
   const deleteCollection = useCallback(
     async (id: number): Promise<boolean> => {
       if (!user) return false;
-      const supabase = createClient();
+      const supabase = await loadSupabase();
       const { error } = await supabase
         .from("collections")
         .delete()
@@ -149,6 +151,7 @@ export function CollectionsProvider({
       }
 
       setCollections((prev) => prev.filter((c) => c.id !== id));
+      revalidateOnCollectionChanged(id).catch(() => {});
       return true;
     },
     [user],

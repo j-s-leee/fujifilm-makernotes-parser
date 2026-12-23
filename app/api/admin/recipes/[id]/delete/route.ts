@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { revalidateOnRecipeChanged } from "@/lib/actions/revalidate";
+import {
+  REVALIDATE_RECIPE_SELECT,
+  revalidateRecipe,
+  type RevalidatedRecipe,
+} from "@/lib/revalidate";
 
 export async function PATCH(
   _request: NextRequest,
@@ -35,7 +39,7 @@ export async function PATCH(
   // Fetch recipe metadata for revalidation before deleting
   const { data: recipe } = await supabase
     .from("recipes_with_stats")
-    .select("user_id, slug, simulation, camera_model, user_username")
+    .select(REVALIDATE_RECIPE_SELECT)
     .eq("id", recipeId)
     .single();
 
@@ -52,15 +56,7 @@ export async function PATCH(
   }
 
   if (recipe) {
-    revalidateOnRecipeChanged({
-      recipeSlug: recipe.slug,
-      recipeId,
-      userId: recipe.user_id,
-      userIdentifier: recipe.user_username ?? recipe.user_id,
-      simulationSlug: recipe.simulation ?? null,
-      cameraModel: recipe.camera_model ?? null,
-      lensModel: null,
-    });
+    revalidateRecipe(recipe as RevalidatedRecipe);
   }
 
   return NextResponse.json({ success: true });

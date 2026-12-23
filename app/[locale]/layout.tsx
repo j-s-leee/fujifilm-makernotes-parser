@@ -1,10 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
+import "../layers.css"; // first: declares the cascade-layer order
 import "../globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "sonner";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
+import koKR from "@astryxdesign/core/locales/ko-KR.generated.js";
+import { AstryxAppProviders } from "@/components/astryx-app-providers";
+import { UserProvider } from "@/contexts/user-context";
 import { UserInteractionsProvider } from "@/contexts/user-interactions-context";
 import { CollectionsProvider } from "@/contexts/collections-context";
 import { SpeedInsights } from "@vercel/speed-insights/next";
@@ -12,10 +16,19 @@ import { GoogleAnalytics } from "@/components/google-analytics";
 import { GoogleAdSense } from "@/components/google-adsense";
 import { ADSENSE_CLIENT } from "@/lib/adsense";
 import { NextIntlClientProvider, hasLocale } from "next-intl";
-import { setRequestLocale, getTranslations } from "next-intl/server";
+import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { routing } from "@/i18n/routing";
+import { toClientMessages } from "@/lib/client-messages";
 import { getAlternates } from "@/lib/seo";
 import { notFound } from "next/navigation";
+
+// Only the strings of the Astryx components this app uses; the full catalog is
+// 46 KB and would be embedded in every Korean page.
+const ASTRYX_STRINGS =
+  /^@astryx\.(avatar|banner|button|dialog|dropdownMenu|emptyState|field|input|inputClearButton|link|list|metadataList|searchField|selector|spinner|switch|textArea|textInput|token)\./;
+const astryxKorean = Object.fromEntries(
+  Object.entries(koKR).filter(([key]) => ASTRYX_STRINGS.test(key)),
+);
 
 const inter = Inter({
   subsets: ["latin"],
@@ -91,9 +104,10 @@ export default async function LocaleLayout({
   }
 
   setRequestLocale(locale);
+  const messages = toClientMessages(await getMessages());
 
   return (
-    <html lang={locale} suppressHydrationWarning>
+    <html lang={locale} className={inter.variable} suppressHydrationWarning>
       <head>
         <GoogleAnalytics />
         <GoogleAdSense />
@@ -109,27 +123,32 @@ export default async function LocaleLayout({
           href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
         />
       </head>
-      <body
-        className={`${inter.variable} bg-background font-sans antialiased`}
-      >
+      <body className="bg-background font-sans antialiased">
         <ThemeProvider
           attribute="class"
           defaultTheme="system"
           enableSystem
           disableTransitionOnChange
         >
-          <NextIntlClientProvider>
-            <UserInteractionsProvider>
-              <CollectionsProvider>
-                <div className="flex min-h-screen flex-col">
-                  <Header />
-                  <main className="flex flex-1 flex-col">{children}</main>
-                  <Footer />
-                </div>
-                <Toaster position="top-center" richColors />
-                <SpeedInsights />
-              </CollectionsProvider>
-            </UserInteractionsProvider>
+          <NextIntlClientProvider messages={messages}>
+            <AstryxAppProviders
+              locale={locale === "ko" ? "ko-KR" : "en"}
+              messages={locale === "ko" ? { "ko-KR": astryxKorean } : undefined}
+            >
+              <UserProvider>
+                <UserInteractionsProvider>
+                  <CollectionsProvider>
+                    <div className="flex min-h-screen flex-col font-sans text-base/normal text-foreground">
+                      <Header />
+                      <main className="flex flex-1 flex-col">{children}</main>
+                      <Footer />
+                    </div>
+                    <Toaster position="top-center" richColors />
+                    <SpeedInsights />
+                  </CollectionsProvider>
+                </UserInteractionsProvider>
+              </UserProvider>
+            </AstryxAppProviders>
           </NextIntlClientProvider>
         </ThemeProvider>
       </body>

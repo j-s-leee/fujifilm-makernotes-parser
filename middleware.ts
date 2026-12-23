@@ -5,8 +5,22 @@ import { updateSession } from "@/lib/supabase/middleware";
 
 const handleI18nRouting = createMiddleware(routing);
 
+/** Vulnerability scanners probing for WordPress, PHP, dotfiles, backups, etc. */
+const SCANNER_PATH =
+  /(?:^|\/)(?:wp-[^/]*|wordpress|cgi-bin|phpmyadmin|\.(?!well-known(?:\/|$))[^/]*)(?:\/|$)|\.(?:php\d?|aspx?|jsp|cgi|env|sql|bak|ini|zip|gz|tar|rar|7z)$/i;
+
+/** The only pages that read the session on the server. */
+const SERVER_AUTH_PATH = /^\/(?:[a-z]{2}\/)?admin(?:\/|$)/;
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  if (SCANNER_PATH.test(pathname)) {
+    return new NextResponse(null, {
+      status: 404,
+      headers: { "Cache-Control": "public, max-age=86400" },
+    });
+  }
 
   // SEO files: skip i18n middleware entirely
   if (
@@ -23,7 +37,11 @@ export async function middleware(request: NextRequest) {
   }
 
   const response = handleI18nRouting(request);
-  await updateSession(request, response);
+  // Other pages are static and refresh the session in the browser; route
+  // handlers refresh it themselves.
+  if (SERVER_AUTH_PATH.test(pathname)) {
+    await updateSession(request, response);
+  }
   return response;
 }
 

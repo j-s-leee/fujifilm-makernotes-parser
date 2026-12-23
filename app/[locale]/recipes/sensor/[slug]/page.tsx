@@ -7,8 +7,9 @@ import { SENSOR_GENERATIONS } from "@/fujifilm/cameras";
 import { GALLERY_SELECT } from "@/lib/queries";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { getAlternates } from "@/lib/seo";
+import { unwrap } from "@/lib/supabase/unwrap";
 
-export const revalidate = 3600;
+export const revalidate = 86400; // recipe changes revalidate on demand
 
 interface Props {
   params: Promise<{ slug: string; locale: string }>;
@@ -36,12 +37,15 @@ export default async function SensorPage({ params }: Props) {
 
   const supabase = createStaticClient();
 
-  const { data: recipes } = await supabase
-    .from("recipes_with_stats")
-    .select(GALLERY_SELECT)
-    .eq("sensor_generation", sensor)
-    .order("created_at", { ascending: false })
-    .limit(24);
+  const recipes = unwrap(
+    await supabase
+      .from("recipes_with_stats")
+      .select(GALLERY_SELECT)
+      .eq("sensor_generation", sensor)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(24),
+  );
 
   return (
     <div className="container py-8 md:py-12">

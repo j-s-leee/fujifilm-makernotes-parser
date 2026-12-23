@@ -1,24 +1,32 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
-import { signInWithGoogle } from "@/lib/actions/auth";
 import { useTranslations } from "next-intl";
+import { Button } from "@astryxdesign/core/Button";
+import { signInWithGoogle } from "@/lib/actions/auth";
 
 interface GoogleSignInButtonProps {
-  className?: string;
-  size?: "default" | "sm" | "lg";
+  size?: "sm" | "md" | "lg";
   next?: string;
+  isFullWidth?: boolean;
 }
 
-export function GoogleSignInButton({ className, size = "default", next }: GoogleSignInButtonProps) {
+export function GoogleSignInButton({
+  size = "md",
+  next,
+  isFullWidth = false,
+}: GoogleSignInButtonProps) {
   const t = useTranslations("auth");
 
   return (
-    <form action={signInWithGoogle}>
+    <form action={signInWithGoogle} className={isFullWidth ? "w-full" : undefined}>
       {next && <input type="hidden" name="next" value={next} />}
-      <Button variant="outline" className={className} size={size} type="submit">
-        {t("continueWithGoogle")}
-      </Button>
+      <Button
+        label={t("continueWithGoogle")}
+        variant="primary"
+        size={size}
+        type="submit"
+        width={isFullWidth ? "100%" : undefined}
+      />
     </form>
   );
 }
