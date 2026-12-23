@@ -10,6 +10,10 @@ const compat = new FlatCompat({
 });
 
 const eslintConfig = [
+  {
+    // Written by `astryx theme build`, plus the descriptor whose format the CLI fixes.
+    ignores: ["src/themes/**/*.d.ts", "src/themes/**/*.doc.mjs"],
+  },
   ...compat.extends("next/core-web-vitals", "next/typescript"),
   {
     rules: {

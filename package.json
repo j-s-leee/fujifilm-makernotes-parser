@@ -9,6 +9,8 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@astryxdesign/core": "^0.7.33",
+    "@astryxdesign/theme-neutral": "^0.7.33",
     "@aws-sdk/client-s3": "^3.1001.0",
     "@icons-pack/react-simple-icons": "^13.13.0",
     "@radix-ui/react-alert-dialog": "^1.1.15",
@@ -21,6 +23,7 @@
     "@radix-ui/react-slot": "^1.2.4",
     "@radix-ui/react-tooltip": "^1.2.8",
     "@serwist/next": "^9.5.7",
+    "@stylexjs/stylex": "^0.19.2",
     "@supabase/ssr": "^0.8.0",
     "@supabase/supabase-js": "^2.97.0",
     "@upstash/ratelimit": "^2.0.8",
@@ -51,6 +54,7 @@
     "vaul": "^1.1.2"
   },
   "devDependencies": {
+    "@astryxdesign/cli": "^0.7.33",
     "@eslint/eslintrc": "^3",
     "@types/node": "^20",
     "@types/react": "^19",

@@ -1,4 +1,30 @@
-@tailwind base;
+@import "@astryxdesign/core/reset.css";
+@import "@astryxdesign/core/astryx.css";
+
+/* Astryx's reset follows the OS setting; this app follows its .dark class. */
+:where(html:not([data-theme])) {
+  color-scheme: light;
+}
+.dark {
+  color-scheme: dark;
+}
+
+@layer tw-preflight {
+  @tailwind base;
+
+  /* The root <Theme> styles bare text elements. Existing pages expect them to inherit. */
+  :where(h1, h2, h3, h4, h5, h6, p, small, code, pre) {
+    color: inherit;
+    line-height: inherit;
+  }
+  :where(h1, h2, h3, h4, h5, h6, p, small) {
+    font-family: inherit;
+  }
+  :where(p) {
+    font-size: inherit;
+    font-weight: inherit;
+  }
+}
 @tailwind components;
 @tailwind utilities;
 
