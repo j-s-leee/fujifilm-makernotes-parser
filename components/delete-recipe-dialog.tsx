@@ -30,6 +30,8 @@ export function DeleteRecipeDialog({
       });
       if (!res.ok) throw new Error(`Delete failed: ${res.status}`);
       router.push("/recipes");
+      // Drop pages this tab already loaded that still list the recipe
+      router.refresh();
     } catch {
       toast.error(tCollections("toggleError"));
     } finally {

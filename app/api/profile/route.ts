@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { DeleteObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { createClient } from "@/lib/supabase/server";
 import { r2, R2_BUCKET } from "@/lib/r2";
-import { revalidateHome, revalidateProfile } from "@/lib/revalidate";
+import { revalidateAllPages, revalidateProfile } from "@/lib/revalidate";
 
 const PROFILE_COLUMNS =
   "display_name, username, avatar_path, agreed_to_terms_at, instagram_url, youtube_url, blog_url";
@@ -118,10 +118,10 @@ export async function PUT(request: NextRequest) {
   const avatarFile = formData.get("avatar") as File | null;
   const agreedToTerms = formData.get("agreed_to_terms") as string | null;
 
-  // Fetch current profile for old avatar cleanup and old username revalidation
+  // Fetch current profile for old avatar cleanup and to detect what changed
   const { data: currentProfile } = await supabase
     .from("profiles")
-    .select("avatar_path, username")
+    .select("avatar_path, username, display_name")
     .eq("id", user.id)
     .single();
 
@@ -238,9 +238,15 @@ export async function PUT(request: NextRequest) {
   const oauthAvatarUrl = user.user_metadata?.avatar_url ?? null;
   const avatarUrl = resolveAvatarUrl(profile?.avatar_path, oauthAvatarUrl);
 
-  // Revalidate cached pages that show this user's profile data
-  revalidateProfile(user.id, profile?.username, currentProfile?.username);
-  revalidateHome();
+  const isIdentityChanged =
+    avatarPath !== undefined ||
+    profile?.username !== currentProfile?.username ||
+    profile?.display_name !== currentProfile?.display_name;
+  if (isIdentityChanged) {
+    revalidateAllPages();
+  } else {
+    revalidateProfile(user.id, profile?.username);
+  }
 
   return NextResponse.json({
     display_name: profile?.display_name ?? null,
