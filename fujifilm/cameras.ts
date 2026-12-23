@@ -4,10 +4,12 @@ export type SensorGeneration =
   | "X-Trans III"
   | "X-Trans IV"
   | "X-Trans V"
+  | "X-Trans VI"
   | "Bayer";
 
 /** All sensor generations in order for filter UI */
 export const SENSOR_GENERATIONS: SensorGeneration[] = [
+  "X-Trans VI",
   "X-Trans V",
   "X-Trans IV",
   "X-Trans III",
@@ -21,6 +23,7 @@ export const SENSOR_GENERATIONS: SensorGeneration[] = [
  * The DB camera_models table is the source of truth at runtime.
  */
 export const ALL_CAMERA_MODELS: string[] = [
+  "X-T6",
   "X half",
   "X100VI",
   "X-E5",
@@ -28,6 +31,8 @@ export const ALL_CAMERA_MODELS: string[] = [
   "X-T50",
   "X-S20",
   "X-T5",
+  "X-H2",
+  "X-H2S",
   "X-T30 III",
   "X-T30 II",
   "X-T30",
@@ -51,6 +56,7 @@ export const ALL_CAMERA_MODELS: string[] = [
   "X100S",
   "X-Pro2",
   "X-T2",
+  "X-H1",
   "X-A3",
   "X30",
   "X-E2S",
