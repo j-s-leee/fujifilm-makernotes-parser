@@ -117,12 +117,14 @@ export function RecipeFilters({
         </div>
       </div>
       {isOpen && Panel && (
-        <Panel
-          values={values}
-          cameras={cameras}
-          simulations={simulations}
-          onChange={onChange}
-        />
+        <div className="duration-200 animate-in fade-in slide-in-from-top-1 motion-reduce:animate-none">
+          <Panel
+            values={values}
+            cameras={cameras}
+            simulations={simulations}
+            onChange={onChange}
+          />
+        </div>
       )}
     </div>
   );

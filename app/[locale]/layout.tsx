@@ -6,6 +6,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "sonner";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
+import { NavigationFeedback } from "@/components/navigation-feedback";
 import koKR from "@astryxdesign/core/locales/ko-KR.generated.js";
 import { AstryxAppProviders } from "@/components/astryx-app-providers";
 import { UserProvider } from "@/contexts/user-context";
@@ -111,11 +112,8 @@ export default async function LocaleLayout({
       <head>
         <GoogleAnalytics />
         <GoogleAdSense />
-        <link
-          rel="preconnect"
-          href={process.env.NEXT_PUBLIC_R2_PUBLIC_URL}
-          crossOrigin="anonymous"
-        />
+        {/* No crossOrigin: <img> requests can't reuse a CORS connection */}
+        <link rel="preconnect" href={process.env.NEXT_PUBLIC_R2_PUBLIC_URL} />
         <link
           rel="stylesheet"
           as="style"
@@ -143,6 +141,7 @@ export default async function LocaleLayout({
                       <main className="flex flex-1 flex-col">{children}</main>
                       <Footer />
                     </div>
+                    <NavigationFeedback />
                     <Toaster position="top-center" richColors />
                     <SpeedInsights />
                   </CollectionsProvider>

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState, useEffect, useRef, useCallback } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { loadSupabase } from "@/lib/supabase/lazy";
 import { fetchGalleryPage, fetchRecipesByIds, GALLERY_PAGE_SIZE } from "@/lib/gallery-query";
@@ -24,6 +24,28 @@ interface GalleryGridProps {
   recipeIds?: number[];
   /** Insert an ad card after every N recipes. 0 disables ads. */
   adInterval?: number;
+}
+
+const COLUMN_COUNT = 3;
+
+/**
+ * Puts each card in the shortest column so far. Unlike CSS multi-column
+ * layout, adding cards never moves the ones already on screen.
+ */
+function toColumns(recipes: GalleryRecipe[]) {
+  const columns = Array.from({ length: COLUMN_COUNT }, () => ({
+    height: 0,
+    items: [] as { recipe: GalleryRecipe; index: number }[],
+  }));
+  recipes.forEach((recipe, index) => {
+    const shortest = columns.reduce((a, b) => (b.height < a.height ? b : a));
+    shortest.items.push({ recipe, index });
+    shortest.height +=
+      recipe.thumbnail_width && recipe.thumbnail_height
+        ? recipe.thumbnail_height / recipe.thumbnail_width
+        : 1;
+  });
+  return columns.map((column) => column.items);
 }
 
 export function GalleryGrid({
@@ -127,30 +149,49 @@ export function GalleryGrid({
           fetchMore();
         }
       },
-      { rootMargin: "200px" },
+      // Start early, so the next page is usually ready before the end
+      { rootMargin: "800px" },
     );
 
     observer.observe(sentinel);
     return () => observer.disconnect();
   }, [fetchMore]);
 
+  const columns = useMemo(() => toColumns(recipes), [recipes]);
+
   return (
     <div>
-      <div className="flex flex-col gap-4 sm:block sm:columns-2 sm:gap-4 lg:columns-3 [&>*]:sm:mb-4 [&>*]:sm:break-inside-avoid">
-        {recipes.map((recipe, i) => {
-          // Ads only go *between* cards, never after the last one
-          const showAd =
-            feedAdsEnabled &&
-            adInterval > 0 &&
-            (i + 1) % adInterval === 0 &&
-            i < recipes.length - 1;
-          return (
-            <Fragment key={recipe.id}>
-              <GalleryCard recipe={recipe} />
-              {showAd && <FeedAdCard />}
-            </Fragment>
-          );
-        })}
+      {/* On phones the columns dissolve and `order` restores the feed order */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+        {columns.map((column, columnIndex) => (
+          <div
+            key={columnIndex}
+            className="contents sm:flex sm:min-w-0 sm:flex-1 sm:flex-col sm:gap-4"
+          >
+            {column.map(({ recipe, index }) => {
+              // Ads only go *between* cards, never after the last one
+              const showAd =
+                feedAdsEnabled &&
+                adInterval > 0 &&
+                (index + 1) % adInterval === 0 &&
+                index < recipes.length - 1;
+              return (
+                <div
+                  key={recipe.id}
+                  style={{ order: index }}
+                  className={`flex flex-col gap-4 ${
+                    index >= initialRecipes.length
+                      ? "duration-300 animate-in fade-in slide-in-from-bottom-2 motion-reduce:animate-none"
+                      : ""
+                  }`}
+                >
+                  <GalleryCard recipe={recipe} priority={index < 3} />
+                  {showAd && <FeedAdCard />}
+                </div>
+              );
+            })}
+          </div>
+        ))}
       </div>
       <div ref={sentinelRef} className="flex justify-center py-8">
         {loading && (

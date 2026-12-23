@@ -33,8 +33,11 @@ export interface GalleryRecipe {
 
 export const GalleryCard = memo(function GalleryCard({
   recipe,
+  priority = false,
 }: {
   recipe: GalleryRecipe;
+  /** Load the photo at once: for cards visible when the page opens. */
+  priority?: boolean;
 }) {
   const { bookmarks, likes, likeCounts, toggleBookmark, toggleLike } =
     useUserInteractions();
@@ -70,7 +73,7 @@ export const GalleryCard = memo(function GalleryCard({
       </div>
 
       {/* Image */}
-      <div className="relative">
+      <div className="relative transition-transform duration-150 has-[[data-card-link]:active]:scale-[0.98] motion-reduce:transition-none">
         {src ? (
           <Image
             src={src}
@@ -86,6 +89,7 @@ export const GalleryCard = memo(function GalleryCard({
                 : { aspectRatio: "1/1" }
             }
             sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
+            priority={priority}
             placeholder={recipe.blur_data_url ? "blur" : "empty"}
             blurDataURL={recipe.blur_data_url ?? undefined}
           />
@@ -106,6 +110,7 @@ export const GalleryCard = memo(function GalleryCard({
         {/* Invisible link covering the image area */}
         <AppLink
           href={`/recipes/${recipe.slug}-${recipe.id}`}
+          data-card-link
           className="absolute inset-0 z-0"
           aria-label={recipe.simulation ?? t("viewRecipe")}
         />

@@ -9,7 +9,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { AuthPrompt } from "@/components/auth-prompt";
 import { CollectionCard } from "@/components/collection-card";
 import { PageHeader } from "@/components/page-header";
-import { PageSpinner } from "@/components/page-spinner";
+import { CollectionGridSkeleton } from "@/components/skeletons";
 import { useCollections } from "@/contexts/collections-context";
 import { useUser } from "@/hooks/use-user";
 import { fetchCollectionCovers } from "@/lib/collection-covers";
@@ -84,7 +84,7 @@ export function CollectionsView() {
           actions={createButton}
         />
         {!isLoaded ? (
-          <PageSpinner />
+          <CollectionGridSkeleton />
         ) : collections.length > 0 ? (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
             {collections.map((c) => (
