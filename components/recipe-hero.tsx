@@ -159,9 +159,9 @@ export function RecipeHero({ recipe, settings, sharer, photos }: RecipeHeroProps
     }
   };
 
-  const handleBookmark = async () => {
+  const handleBookmark = async (e: React.MouseEvent) => {
     const wasBookmarked = isBookmarked;
-    const isSaved = await toggleBookmark(recipe.id);
+    const isSaved = await toggleBookmark(recipe.id, e);
     if (isSaved) {
       setBookmarkCount((n) => Math.max(0, n + (wasBookmarked ? -1 : 1)));
     }
@@ -224,7 +224,7 @@ export function RecipeHero({ recipe, settings, sharer, photos }: RecipeHeroProps
                   />
                 }
                 aria-pressed={isLiked}
-                onClick={() => void toggleLike(recipe.id)}
+                onClick={(e) => void toggleLike(recipe.id, e)}
               >
                 {likeCount}
               </Button>
@@ -238,7 +238,7 @@ export function RecipeHero({ recipe, settings, sharer, photos }: RecipeHeroProps
                   />
                 }
                 aria-pressed={isBookmarked}
-                onClick={() => void handleBookmark()}
+                onClick={(e) => void handleBookmark(e)}
               >
                 {bookmarkCount}
               </Button>

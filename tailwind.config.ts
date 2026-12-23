@@ -74,6 +74,8 @@ export default {
   			marquee: 'marquee var(--duration, 40s) infinite linear',
   			'marquee-vertical': 'marquee-vertical var(--duration, 40s) linear infinite',
   			'fade-in-up': 'fade-in-up 0.5s ease-out both',
+  			// Waits 80ms, so pages that open at once don't flash the bar
+  			'nav-progress': 'nav-progress 8s cubic-bezier(0.05, 0.9, 0.2, 1) 80ms both',
   		},
   		keyframes: {
   			marquee: {
@@ -83,6 +85,10 @@ export default {
   			'marquee-vertical': {
   				from: { transform: 'translateY(0)' },
   				to: { transform: 'translateY(calc(-100% - var(--gap)))' },
+  			},
+  			'nav-progress': {
+  				from: { transform: 'scaleX(0)' },
+  				to: { transform: 'scaleX(0.95)' },
   			},
   			'fade-in-up': {
   				from: { opacity: '1', transform: 'translateY(12px)' },
