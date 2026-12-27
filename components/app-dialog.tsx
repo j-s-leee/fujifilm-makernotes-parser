@@ -2,6 +2,7 @@
 
 import { type ComponentProps, type ReactNode } from "react";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
+import { Layout, LayoutContent } from "@astryxdesign/core/Layout";
 import { VStack } from "@astryxdesign/core/VStack";
 
 interface AppDialogProps {
@@ -14,7 +15,7 @@ interface AppDialogProps {
   children: ReactNode;
 }
 
-/** The app's standard dialog: title, close button and a padded body. */
+/** The app's standard dialog: a fixed title and close button above a scrolling body. */
 export function AppDialog({
   open,
   onOpenChange,
@@ -31,17 +32,22 @@ export function AppDialog({
       width={width}
       maxHeight="85dvh"
       purpose={purpose}
-      padding={0}
     >
-      {/* DialogHeader adds the dialog's own padding again, so set it here once */}
-      <VStack gap={4} padding={4}>
-        <DialogHeader
-          title={title}
-          subtitle={subtitle}
-          onOpenChange={onOpenChange}
-        />
-        {children}
-      </VStack>
+      {/* Dialog clips its overflow, so LayoutContent has to do the scrolling */}
+      <Layout
+        header={
+          <DialogHeader
+            title={title}
+            subtitle={subtitle}
+            onOpenChange={onOpenChange}
+          />
+        }
+        content={
+          <LayoutContent>
+            <VStack gap={4}>{children}</VStack>
+          </LayoutContent>
+        }
+      />
     </Dialog>
   );
 }
